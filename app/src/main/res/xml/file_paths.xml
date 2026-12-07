@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Only the temporary share copies are ever exposed, and only with a per-intent read grant. -->
+<paths>
+    <cache-path name="share" path="share/" />
+</paths>

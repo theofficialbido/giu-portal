@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Security checks are errors. Anything here that fires blocks the merge (see .github/workflows/ci.yml). -->
+<lint>
+    <issue id="AddJavascriptInterface" severity="error" />
+    <issue id="AllowAllHostnameVerifier" severity="error" />
+    <issue id="AllowBackup" severity="error" />
+    <issue id="BadHostnameVerifier" severity="error" />
+    <issue id="ByteOrderMark" severity="error" />
+    <issue id="CustomX509TrustManager" severity="error" />
+    <issue id="DataExtractionRules" severity="error" />
+    <issue id="EasterEgg" severity="error" />
+    <issue id="ExportedContentProvider" severity="error" />
+    <issue id="ExportedPreferenceActivity" severity="error" />
+    <issue id="ExportedReceiver" severity="error" />
+    <issue id="ExportedService" severity="error" />
+    <issue id="GetInstance" severity="error" />
+    <issue id="GrantAllUris" severity="error" />
+    <issue id="HardcodedDebugMode" severity="error" />
+    <issue id="InsecureBaseConfiguration" severity="error" />
+    <issue id="JavascriptInterface" severity="error" />
+    <issue id="LogConditional" severity="error" />
+    <issue id="MissingSuperCall" severity="error" />
+    <issue id="PackageManagerGetSignatures" severity="error" />
+    <issue id="SecureRandom" severity="error" />
+    <issue id="SetJavaScriptEnabled" severity="error" />
+    <issue id="SetWorldReadable" severity="error" />
+    <issue id="SetWorldWritable" severity="error" />
+    <issue id="SSLCertificateSocketFactoryCreateSocket" severity="error" />
+    <issue id="SSLCertificateSocketFactoryGetInsecure" severity="error" />
+    <issue id="TrustAllX509TrustManager" severity="error" />
+    <issue id="UnprotectedSMSBroadcastReceiver" severity="error" />
+    <issue id="UnsafeDynamicallyLoadedCode" severity="error" />
+    <issue id="UnsafeNativeCodeLocation" severity="error" />
+    <issue id="UnsafeProtectedBroadcastReceiver" severity="error" />
+    <issue id="UseCheckPermission" severity="error" />
+    <issue id="WorldReadableFiles" severity="error" />
+    <issue id="WorldWriteableFiles" severity="error" />
+    <issue id="AcceptsUserCertificates" severity="error" />
+    <issue id="UnsafeIntentLaunch" severity="error" />
+    <issue id="UnspecifiedImmutableFlag" severity="error" />
+
+    <!-- AAPT2 still requires adaptive icons under -v26, even with minSdk 29. -->
+    <issue id="ObsoleteSdkInt">
+        <ignore path="src/main/res/mipmap-anydpi-v26" />
+    </issue>
+
+    <!-- Version bumps come from Renovate PRs, not lint. -->
+    <issue id="GradleDependency" severity="ignore" />
+    <issue id="NewerVersionAvailable" severity="ignore" />
+    <issue id="AndroidGradlePluginVersion" severity="ignore" />
+</lint>

@@ -1,0 +1,305 @@
+package app.giuportal.parser.portal
+
+import app.giuportal.model.AttendanceStatus
+import app.giuportal.model.PortalSection
+import app.giuportal.model.SlotType
+import app.giuportal.parser.Fixtures
+import app.giuportal.parser.SignedOutException
+import com.google.common.truth.Truth.assertThat
+import com.google.common.truth.Truth.assertWithMessage
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.assertThrows
+import java.time.DayOfWeek
+import java.time.LocalDate
+import java.time.LocalTime
+
+/** Against SYNTHETIC fixtures (fixtures/portal/synthetic) with invented data. */
+class PortalParsersTest {
+    private val base = "https://portal.giu-uni.de/GIUb/"
+
+    private fun fixture(name: String) = Fixtures.read("portal/synthetic/$name.html")
+
+    @Test
+    fun `menu maps sections from link text`() {
+        val menu = PortalMenuParser.parse(fixture("menu"), base + "Default.aspx")
+        assertThat(menu[PortalSection.SCHEDULE]).isEqualTo(base + "Student/Schedule.aspx")
+        assertThat(menu[PortalSection.TRANSCRIPT]).isEqualTo(base + "Student/Transcript.aspx")
+        assertThat(menu[PortalSection.GRADES]).isEqualTo(base + "Student/CheckGrades.aspx")
+        assertThat(menu[PortalSection.EXAMS]).isEqualTo(base + "Student/ExamSeats.aspx")
+        assertThat(menu[PortalSection.FINANCIALS]).isEqualTo(base + "Student/Balance.aspx")
+        assertThat(menu.values).doesNotContain("https://evil.example.com/Schedule.aspx")
+    }
+
+    @Test
+    fun `schedule grid`() {
+        val slots = ScheduleParser.parse(fixture("schedule"), base)
+        val first = slots.first { it.day == DayOfWeek.SATURDAY && it.slot == 1 }
+        assertThat(first.courseCode).isEqualTo("CSEN601")
+        assertThat(first.type).isEqualTo(SlotType.LECTURE)
+        assertThat(first.location).isEqualTo("H12")
+        val lab = slots.first { it.day == DayOfWeek.SUNDAY && it.slot == 3 }
+        assertThat(lab.type).isEqualTo(SlotType.LAB)
+        assertThat(lab.location).isEqualTo("C7.203")
+        assertThat(slots.none { it.day == DayOfWeek.SATURDAY && it.slot == 2 }).isTrue() // "Free"
+    }
+
+    @Test
+    fun `exams`() {
+        val exams = ExamsParser.parse(fixture("exams"), base)
+        assertThat(exams).hasSize(2)
+        assertThat(exams[0].courseCode).isEqualTo("CSEN601")
+        assertThat(exams[0].date).isEqualTo(LocalDate.of(2025, 6, 14))
+        assertThat(exams[0].start).isEqualTo(LocalTime.of(9, 0))
+        assertThat(exams[0].end).isEqualTo(LocalTime.of(12, 0))
+        assertThat(exams[0].seat).isEqualTo("42")
+        assertThat(exams[0].type).isEqualTo("Final")
+        assertThat(exams[0].hall).isEqualTo("Exam Hall 1")
+        assertThat(exams[1].date).isEqualTo(LocalDate.of(2025, 6, 17))
+        assertThat(exams[1].start).isEqualTo(LocalTime.of(13, 0))
+    }
+
+    @Test
+    fun `exam seats page with rows in assorted formats`() {
+        // The real ViewExamSeat_m page (Table2, td>b headers) with rows added; see the fixture.
+        val exams = ExamsParser.parse(fixture("exam_seat_filled"), base)
+        assertThat(exams.map { it.courseCode }).containsExactly("CSEN601", "MATH501", "DMET502", "PHYS101").inOrder()
+
+        // .NET's default DateTime text, month first, with the midnight dropped; times with seconds and AM/PM.
+        with(exams[0]) {
+            assertThat(courseName).isEqualTo("Computer Architecture")
+            assertThat(type).isEqualTo("Final")
+            assertThat(date).isEqualTo(LocalDate.of(2026, 11, 28))
+            assertThat(start).isEqualTo(LocalTime.of(9, 0))
+            assertThat(end).isEqualTo(LocalTime.of(11, 0))
+            assertThat(hall).isEqualTo("Exam Hall 1")
+            assertThat(seat).isEqualTo("142")
+            assertThat(dateText).isEqualTo("Saturday, 11/28/2026")
+            assertThat(timeText).isEqualTo("9:00:00 AM – 11:00:00 AM")
+        }
+        // Cells wrapped in spans; "30-Nov-2026".
+        with(exams[1]) {
+            assertThat(courseName).isEqualTo("Discrete Math")
+            assertThat(type).isEqualTo("Midterm")
+            assertThat(date).isEqualTo(LocalDate.of(2026, 11, 30))
+            assertThat(start).isEqualTo(LocalTime.of(13, 0))
+            assertThat(end).isEqualTo(LocalTime.of(15, 0))
+            assertThat(hall).isEqualTo("H3")
+            assertThat(seat).isEqualTo("7")
+        }
+        // One cell more than the header (a leading row number): realigned. Day-first "2/12/2026".
+        with(exams[2]) {
+            assertThat(courseName).isEqualTo("Computer Graphics")
+            assertThat(type).isEqualTo("Final")
+            assertThat(date).isEqualTo(LocalDate.of(2026, 12, 2))
+            assertThat(start).isEqualTo(LocalTime.of(13, 30))
+            assertThat(end).isEqualTo(LocalTime.of(15, 30))
+            assertThat(hall).isEqualTo("B2.01")
+            assertThat(seat).isEqualTo("15")
+        }
+        // Nothing parseable: the raw text is kept for the screen to show.
+        with(exams[3]) {
+            assertThat(courseName).isEqualTo("Physics I")
+            assertThat(date).isNull()
+            assertThat(start).isNull()
+            assertThat(dateText).isEqualTo("Week 15 (TBA)")
+            assertThat(timeText).isEqualTo("Morning")
+            assertThat(hall).isEmpty()
+            assertThat(seat).isEmpty()
+        }
+    }
+
+    @Test
+    fun `exam headers in th under a title row, one time column, exam as the type`() {
+        val html =
+            "<html><body><table>" +
+                "<tr><td colspan=\"7\">Exam seats - Winter 2026</td></tr>" +
+                "<tr><th>Course</th><th>Exam Day</th><th>Date</th><th>Time</th><th>Hall</th><th>Seat</th>" +
+                "<th>Exam</th></tr>" +
+                "<tr><td>CSEN 601 Arch</td><td>Saturday</td><td>Nov 28 2026</td><td>9:00 AM - 11:00 AM</td>" +
+                "<td>H1</td><td>5</td><td>Final</td></tr>" +
+                "</table></body></html>"
+        val exam = ExamsParser.parse(html, base).single()
+        assertThat(exam.date).isEqualTo(LocalDate.of(2026, 11, 28))
+        assertThat(exam.start).isEqualTo(LocalTime.of(9, 0))
+        assertThat(exam.end).isEqualTo(LocalTime.of(11, 0))
+        assertThat(exam.type).isEqualTo("Final")
+        assertThat(exam.hall).isEqualTo("H1")
+        assertThat(exam.seat).isEqualTo("5")
+    }
+
+    @Test
+    fun `exam rows in a table of their own, or nested in one wide cell`() {
+        val header =
+            "<tr><td><b>Course Name - Season</b></td><td><b>Exam Day</b></td><td><b>Date</b></td>" +
+                "<td><b>Start Time</b></td><td><b>End Time</b></td><td><b>Hall</b></td><td><b>Seat</b></td>" +
+                "<td><b>Exam Type</b></td></tr>"
+        val cells =
+            "<td>CSEN 601 - Arch - Winter 2026</td><td>Saturday</td><td>28/11/2026</td><td>9:00 AM</td>" +
+                "<td>11:00 AM</td><td>H1</td><td>5</td><td>Final</td>"
+        val separate = "<html><body><table>$header</table><table><tr>$cells</tr></table></body></html>"
+        val nested =
+            "<html><body><table>$header<tr><td colspan=\"8\"><table><tr>$cells</tr></table></td></tr></table></body></html>"
+        listOf(separate, nested).forEach { html ->
+            val exam = ExamsParser.parse(html, base).single()
+            assertThat(exam.courseCode).isEqualTo("CSEN601")
+            assertThat(exam.courseName).isEqualTo("Arch")
+            assertThat(exam.date).isEqualTo(LocalDate.of(2026, 11, 28))
+            assertThat(exam.start).isEqualTo(LocalTime.of(9, 0))
+            assertThat(exam.hall).isEqualTo("H1")
+            assertThat(exam.seat).isEqualTo("5")
+            assertThat(exam.type).isEqualTo("Final")
+        }
+    }
+
+    @Test
+    fun `exam row of plain text is searched for a date, times and labelled hall and seat`() {
+        val html =
+            "<html><body><table><tr><td>Course</td><td>Date</td><td>Hall</td><td>Seat</td></tr>" +
+                "<tr><td colspan=\"4\">CSEN 601 Computer Architecture Saturday 28/11/2026 9:00 AM to 11:00 AM " +
+                "Hall: H12 Seat: 33</td></tr></table></body></html>"
+        val exam = ExamsParser.parse(html, base).single()
+        assertThat(exam.courseName).isEqualTo("Computer Architecture")
+        assertThat(exam.date).isEqualTo(LocalDate.of(2026, 11, 28))
+        assertThat(exam.start).isEqualTo(LocalTime.of(9, 0))
+        assertThat(exam.end).isEqualTo(LocalTime.of(11, 0))
+        assertThat(exam.hall).isEqualTo("H12")
+        assertThat(exam.seat).isEqualTo("33")
+    }
+
+    private val examSeatHeader =
+        "<tr><td><b>Course Name - Season</b></td><td><b>Exam Day</b></td><td><b>Date</b></td>" +
+            "<td><b>Start Time</b></td><td><b>End Time</b></td><td><b>Hall</b></td><td><b>Seat</b></td>" +
+            "<td><b>Exam Type</b></td></tr>"
+
+    private fun examSeatRow(
+        day: String,
+        date: String,
+    ) = "<tr><td>CSEN 601 - Computer Architecture - Winter 2026</td><td>$day</td><td>$date</td>" +
+        "<td>9:00:00 AM</td><td>11:00:00 AM</td><td>H1</td><td>5</td><td>Final</td></tr>"
+
+    @Test
+    fun `an ambiguous dotnet exam date is month first, and the weekday settles a plain one`() {
+        listOf(
+            examSeatRow("Thursday", "11/12/2026 12:00:00 AM") to LocalDate.of(2026, 11, 12),
+            examSeatRow("Friday", "1/2/2026 12:00:00 AM") to LocalDate.of(2026, 1, 2),
+            // Day first would be Friday 11 December; the row says Thursday.
+            examSeatRow("Thursday", "11/12/2026") to LocalDate.of(2026, 11, 12),
+            // Day first, and the weekday agrees.
+            examSeatRow("Saturday", "5/12/2026") to LocalDate.of(2026, 12, 5),
+        ).forEach { (row, expected) ->
+            val exam = ExamsParser.parse("<html><body><table>$examSeatHeader$row</table></body></html>", base).single()
+            assertWithMessage(row).that(exam.date).isEqualTo(expected)
+            assertWithMessage(row).that(exam.start).isEqualTo(LocalTime.of(9, 0))
+        }
+    }
+
+    @Test
+    fun `exam times in a combined date and time column`() {
+        listOf(
+            "Date/Time" to "28/11/2026 9:00 AM - 11:00 AM",
+            "Exam Date &amp; Time" to "Sat 28/11/2026 09:00-11:00",
+        ).forEach { (header, value) ->
+            val html =
+                "<html><body><table><tr><th>Course</th><th>$header</th><th>Hall</th><th>Seat</th></tr>" +
+                    "<tr><td>CSEN 601 - Computer Architecture</td><td>$value</td><td>H1</td><td>5</td></tr>" +
+                    "</table></body></html>"
+            val exam = ExamsParser.parse(html, base).single()
+            assertWithMessage(value).that(exam.date).isEqualTo(LocalDate.of(2026, 11, 28))
+            assertWithMessage(value).that(exam.start).isEqualTo(LocalTime.of(9, 0))
+            assertWithMessage(value).that(exam.end).isEqualTo(LocalTime.of(11, 0))
+        }
+    }
+
+    @Test
+    fun `an empty exam seats table isn't filled from an unrelated table after it`() {
+        listOf(
+            "<table><tr><td>Copyright GIU 2026 - All rights reserved</td></tr></table>",
+            "<table><tr><td>Students of CSEN 601 must bring their ID</td><td>Contact IT</td></tr></table>",
+        ).forEach { after ->
+            val html = "<html><body><table>$examSeatHeader</table>$after</body></html>"
+            assertWithMessage(after).that(ExamsParser.parse(html, base)).isEmpty()
+        }
+    }
+
+    @Test
+    fun `grades with course picker`() {
+        val page = GradesParser.parse(fixture("grades"), base)
+        assertThat(
+            page.picker!!.options.map {
+                it.second
+            },
+        ).containsExactly("CSEN601 Computer Architecture", "MATH501 Discrete Math")
+        assertThat(page.picker?.selected).isEqualTo("11")
+        assertThat(page.items.map { it.name }).contains("Quiz · Quiz 1")
+        assertThat(page.items.first { it.name.endsWith("Quiz 1") }.score).isEqualTo("8.5")
+        assertThat(page.items.first { it.name.endsWith("Quiz 1") }.outOf).isEqualTo("10")
+    }
+
+    @Test
+    fun `attendance`() {
+        val page = AttendanceParser.parse(fixture("attendance"), base)
+        assertThat(page.warningLevel).isEqualTo("First warning")
+        assertThat(page.sessions.map { it.status })
+            .containsExactly(AttendanceStatus.ATTENDED, AttendanceStatus.ABSENT, AttendanceStatus.EXCUSED)
+            .inOrder()
+    }
+
+    @Test
+    fun `transcript`() {
+        val t = TranscriptParser.parse(fixture("transcript"), base)
+        assertThat(t.semesters.map { it.title }).containsExactly("Winter 2024", "Spring 2025").inOrder()
+        assertThat(t.semesters[0].semesterGpa).isEqualTo("1.7")
+        assertThat(t.semesters[0].courses[0].creditHours).isEqualTo("6")
+        assertThat(t.cumulativeGpa).isEqualTo("1.85")
+    }
+
+    @Test
+    fun `financials`() {
+        val f = FinancialsParser.parse(fixture("financials"), base)
+        assertThat(f.items).hasSize(2)
+        assertThat(f.items[0].dueDate).isEqualTo(LocalDate.of(2025, 2, 1))
+        assertThat(f.balance).contains("12,500.00")
+    }
+
+    @Test
+    fun `notifications get stable ids`() {
+        val a = NotificationsParser.parse(fixture("notifications"), base)
+        val b = NotificationsParser.parse(fixture("notifications"), base)
+        assertThat(a).hasSize(2)
+        assertThat(a.map { it.id }).isEqualTo(b.map { it.id })
+        assertThat(a[0].body).contains("Room C5.205")
+    }
+
+    @Test
+    fun `unknown layouts give empty results, not crashes`() {
+        val html =
+            "<html><body><span id=\"ContentPlaceHolderright_ContentPlaceHoldercontent_LabelFullName\">x</span>" +
+                "<p>Nothing here</p></body></html>"
+        assertThat(ScheduleParser.parse(html, base)).isEmpty()
+        assertThat(ExamsParser.parse(html, base)).isEmpty()
+        assertThat(GradesParser.parse(html, base).items).isEmpty()
+        assertThat(TranscriptParser.parse(html, base).semesters).isEmpty()
+    }
+
+    @Test
+    fun `sign-in page is an error everywhere`() {
+        val html = "<html><head><title>GIU - Please sign in again</title></head></html>"
+        assertThrows<SignedOutException> { ScheduleParser.parse(html, base) }
+        assertThrows<SignedOutException> { PortalMenuParser.parse(html, base) }
+    }
+
+    @Test
+    fun `dates in several formats`() {
+        listOf("14/6/2025", "2025-06-14", "Saturday - 14 June 2025", "June 14, 2025", "14 Jun 2025").forEach {
+            assertThat(PortalDates.date(it)).isEqualTo(LocalDate.of(2025, 6, 14))
+        }
+        assertThat(PortalDates.date("not a date")).isNull()
+        assertThat(PortalDates.times("9:00 AM - 1:30 PM")).containsExactly(LocalTime.of(9, 0), LocalTime.of(13, 30))
+    }
+
+    @Test
+    fun `course labels`() {
+        assertThat(splitCourse("CSEN 601 - Computer Architecture")).isEqualTo("CSEN601" to "Computer Architecture")
+        assertThat(splitCourse("Elective")).isEqualTo("" to "Elective")
+    }
+}

@@ -1,0 +1,23 @@
+# Build
+.gradle/
+.kotlin/
+build/
+captures/
+*.apk
+*.aab
+
+# Local machine
+local.properties
+.idea/
+*.iml
+.DS_Store
+
+# Secrets: signing keys never go in the repo
+*.jks
+*.keystore
+keystore.properties
+
+
+# Signing material
+signing.env
+*.pem.key

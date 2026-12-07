@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <!--
+          Disabled until the user turns the widget on in Settings. Exported because the launcher must deliver
+          APPWIDGET_UPDATE; it only ever shows the schedule.
+        -->
+        <receiver
+            android:name=".NextSlotWidgetReceiver"
+            android:enabled="false"
+            android:exported="true"
+            android:label="@string/widget_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/next_slot_widget" />
+        </receiver>
+    </application>
+</manifest>

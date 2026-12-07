@@ -1,0 +1,22 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": ["config:recommended", "helpers:pinGitHubActionDigests", ":semanticCommitsDisabled"],
+  "labels": ["dependencies"],
+  "prConcurrentLimit": 5,
+  "minimumReleaseAge": "7 days",
+  "packageRules": [
+    {
+      "description": "Never automerge: every bump needs gradle/verification-metadata.xml regenerated and reviewed.",
+      "matchPackageNames": ["*"],
+      "automerge": false
+    },
+    {
+      "groupName": "Kotlin, KSP and Compose compiler",
+      "matchPackageNames": ["org.jetbrains.kotlin**", "com.google.devtools.ksp**"]
+    },
+    {
+      "groupName": "AndroidX Compose",
+      "matchPackageNames": ["androidx.compose**"]
+    }
+  ]
+}

@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<!--
+  SYNTHETIC fixture, not a capture. Mirrors the markup the home parser reads:
+  #..._GridViewcourses (label in cell 1, season in cell 3, id/sid in the last two cells),
+  #..._Labelseasonactive, and #..._GridViewunseen ("(|CODE|) Name" | "N new").
+-->
+<html>
+<head><title>GIU CMS - Home</title></head>
+<body>
+<span id="ContentPlaceHolderright_ContentPlaceHoldercontent_LabelFullName">Student Name</span>
+<span id="ContentPlaceHolderright_ContentPlaceHoldercontent_Labelseasonactive">Spring 2025</span>
+
+<table id="ContentPlaceHolderright_ContentPlaceHoldercontent_GridViewcourses">
+  <tr><th>#</th><th>Course</th><th>Type</th><th>Season</th><th style="display:none">id</th><th style="display:none">sid</th></tr>
+  <tr><td>1</td><td>(|DMET602|) Network &amp; Media lab (403)</td><td>Lab</td><td>Spring 2025</td><td style="display:none">403</td><td style="display:none">65</td></tr>
+  <tr><td>2</td><td>(|CSEN601|) Computer System Architecture (377)</td><td>Lecture</td><td>Spring 2025</td><td style="display:none">377</td><td style="display:none">65</td></tr>
+</table>
+
+<table id="ContentPlaceHolderright_ContentPlaceHoldercontent_GridViewunseen">
+  <tr><th>Course</th><th>Unseen</th></tr>
+  <tr><td>(|DMET602|) Network &amp; Media lab</td><td>3 new items</td></tr>
+  <tr><td>(|CSEN601|) Computer System Architecture</td><td>0</td></tr>
+  <tr><td>MATH501|Discrete Mathematics</td><td>12</td></tr>
+</table>
+</body>
+</html>

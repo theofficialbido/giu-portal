@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  No cleartext anywhere, system CAs only (user-installed CAs are NOT trusted, so a proxy CA can't intercept),
+  and SPKI pins for the two GIU hosts. Same pins and expiry as core/network/.../PinningPolicy.kt; keep them in sync.
+  No debug-overrides: debug builds are just as strict.
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="false">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+
+    <domain-config cleartextTrafficPermitted="false">
+        <domain includeSubdomains="false">portal.giu-uni.de</domain>
+        <domain includeSubdomains="false">cms.giu-uni.de</domain>
+        <!-- After this date pinning stops and normal CA validation remains, so a CA change can't brick the app. -->
+        <pin-set expiration="2027-10-01">
+            <!-- Sectigo Public Server Authentication CA DV R36 (intermediate, expires 2036) -->
+            <pin digest="SHA-256">a9khLOZJxlnJyrxstg/P+seiDCm+Yf3OsrXyFocBaI0=</pin>
+            <!-- Sectigo Public Server Authentication Root R46 (backup; same key in all cross-signs) -->
+            <pin digest="SHA-256">Douxi77vs4G+Ib/BogbTFymEYq0QSFXwSgVCaZcI09Q=</pin>
+        </pin-set>
+        <trust-anchors>
+            <certificates src="system" />
+            <!--
+              GIU's server sends leaf + R36 only. Phones whose system store predates Sectigo R46 couldn't build a
+              path, so the R46 root is bundled for these two domains only. Verified to sign the live chain.
+            -->
+            <certificates src="@raw/sectigo_root_r46" />
+        </trust-anchors>
+    </domain-config>
+</network-security-config>

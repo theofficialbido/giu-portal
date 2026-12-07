@@ -1,0 +1,73 @@
+# Builds on detekt's default config (buildUponDefaultConfig = true); only overrides live here.
+complexity:
+  LongParameterList:
+    functionThreshold: 8
+    constructorThreshold: 12
+    ignoreAnnotated: ['Composable']
+  LongMethod:
+    threshold: 80
+    ignoreAnnotated: ['Composable']
+  TooManyFunctions:
+    thresholdInFiles: 25
+    thresholdInClasses: 30
+    thresholdInInterfaces: 25
+    ignoreAnnotatedFunctions: ['Composable']
+  CyclomaticComplexMethod:
+    ignoreAnnotated: ['Composable']
+    ignoreSimpleWhenEntries: true
+    threshold: 20
+  NestedBlockDepth:
+    threshold: 5
+
+naming:
+  FunctionNaming:
+    ignoreAnnotated: ['Composable']
+  TopLevelPropertyNaming:
+    constantPattern: '[A-Z][A-Za-z0-9_]*'
+  # ktlint's filename rule covers this, and Compose files legitimately pair a screen with its view model.
+  MatchingDeclarationName:
+    active: false
+
+performance:
+  # Varargs at startup, not in loops.
+  SpreadOperator:
+    active: false
+
+style:
+  # ktlint owns formatting, including line length (.editorconfig: 120).
+  MaxLineLength:
+    active: false
+  MagicNumber:
+    ignorePropertyDeclaration: true
+    ignoreCompanionObjectPropertyDeclaration: true
+    ignoreNamedArgument: true
+    ignoreAnnotated: ['Composable', 'Preview']
+    # Protocol constants, byte sizes and the length caps on untrusted text read better inline than as names.
+    ignoreNumbers: ['-1', '0', '1', '2', '3', '4', '5', '6', '8', '10', '15', '16', '24', '30', '32', '40', '60', '64', '80', '100', '200', '256', '401', '443', '1024', '2048', '4_000', '5_000']
+    excludes: ['**/test/**', '**/androidTest/**', '**/theme/**', '**/ntlm/**']
+  UnusedPrivateMember:
+    ignoreAnnotated: ['Preview']
+  ReturnCount:
+    max: 6
+    excludeGuardClauses: true
+  ThrowsCount:
+    max: 6
+  LoopWithTooManyJumpStatements:
+    maxJumpCount: 2
+  DestructuringDeclarationWithTooManyEntries:
+    maxDestructuringEntries: 4
+  ForbiddenMethodCall:
+    active: true
+    methods:
+      - reason: 'Use Timber (debug-only). android.util.Log is stripped in release, but should not be called at all.'
+        value: 'android.util.Log.d'
+      - value: 'android.util.Log.v'
+      - value: 'android.util.Log.i'
+      - value: 'android.util.Log.w'
+      - value: 'android.util.Log.e'
+      - reason: 'Never print. Credentials or page content could end up in logcat.'
+        value: 'kotlin.io.println'
+
+exceptions:
+  TooGenericExceptionCaught:
+    active: false

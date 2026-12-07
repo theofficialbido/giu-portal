@@ -1,0 +1,98 @@
+# Merge gates: wrapper validation, dependency verification (implicit in every Gradle run), unit tests, Android lint
+# with security checks as errors, detekt, ktlint, OSV-Scanner, and a reproducible-release check.
+# Actions are pinned to commit SHAs; Renovate keeps them current.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  wrapper:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: gradle/actions/wrapper-validation@3f5f9adaf7d9fecd50b5935e54106014257a94e6 # v6.4.0
+
+  build:
+    needs: wrapper
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad # v6.1.0
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@3f5f9adaf7d9fecd50b5935e54106014257a94e6 # v6.4.0
+        with:
+          cache-read-only: ${{ github.ref != 'refs/heads/main' }}
+      # Dependency verification runs on every resolution: a checksum or signature mismatch fails here.
+      - name: Unit tests (JVM + Robolectric) and fuzz regression
+        run: ./gradlew test --continue
+      - name: Android lint (security issues are errors, see config/lint/lint.xml)
+        run: ./gradlew lint
+      - name: detekt and ktlint
+        run: ./gradlew detekt ktlintCheck --continue
+      - name: Release build (R8)
+        run: ./gradlew :app:assembleRelease
+      - name: Exported components
+        run: |
+          manifest=app/build/intermediates/merged_manifest/release/processReleaseMainManifest/AndroidManifest.xml
+          actual=$(grep -B3 'android:exported="true"' "$manifest" | grep -oE 'android:name="[^"]+"' | sed -e 's/^android:name="//' -e 's/"$//' | sort)
+          echo "exported components:"
+          echo "$actual"
+          # Exactly these three: MainActivity (the launcher), the widget receiver (system-only APPWIDGET_UPDATE; ships
+          # disabled until the user turns the widget on), and WorkManager's SystemJobService (guarded by
+          # BIND_JOB_SERVICE, system-only). A fourth, or one swapped for another, fails the build.
+          expected=$(printf '%s\n' androidx.work.impl.background.systemjob.SystemJobService app.giuportal.MainActivity app.giuportal.widget.NextSlotWidgetReceiver)
+          test "$actual" = "$expected"
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: reports
+          path: |
+            **/build/reports/
+            **/build/test-results/
+          retention-days: 14
+
+  osv-scanner:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # Reads gradle/verification-metadata.xml, which lists every resolved artifact and version.
+      - uses: google/osv-scanner-action/osv-scanner-action@b1d267aea5211fa648d9d442fa64b90dbdcbdd36 # v2.7.0
+        with:
+          scan-args: |-
+            --recursive
+            ./
+
+  reproducible:
+    needs: wrapper
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad # v6.1.0
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@3f5f9adaf7d9fecd50b5935e54106014257a94e6 # v6.4.0
+        with:
+          cache-disabled: true
+      - name: Build the unsigned release twice from clean and compare
+        run: |
+          ./gradlew :app:assembleRelease --no-build-cache --no-configuration-cache
+          sha256sum app/build/outputs/apk/release/*.apk | tee first.txt
+          ./gradlew clean
+          ./gradlew :app:assembleRelease --no-build-cache --no-configuration-cache --rerun-tasks
+          sha256sum app/build/outputs/apk/release/*.apk | tee second.txt
+          diff first.txt second.txt

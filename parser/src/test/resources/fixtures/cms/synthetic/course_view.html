@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<!--
+  SYNTHETIC fixture, not a capture. Mirrors the markup the course parser reads:
+  #..._desc, .weeksdata > h2.text-big, .card.mb-4 > [id^=content] > strong + "(tag)", a[download],
+  input.vodbutton[value="Watch Video"][data-url], .fa-eye visibility.
+-->
+<html>
+<head><title>GIU CMS - Course</title></head>
+<body>
+<span id="ContentPlaceHolderright_ContentPlaceHoldercontent_LabelFullName">Student Name</span>
+<div id="ContentPlaceHolderright_ContentPlaceHoldercontent_desc"><p>Welcome to the course.</p><p>Labs start in week 2.<br>Bring a laptop.</p><script>alert(1)</script></div>
+
+<div class="weeksdata">
+  <h2 class="text-big">Week: 2025-02-01</h2>
+  <div class="card mb-4"><div class="card-body">
+    <div id="content123456"><strong>1 - Lecture 1 Introduction</strong> (Lecture Slides)</div>
+    <a download href="/Uploads/Lecture1.pdf" data-contentid="123456">Download</a>
+    <i class="fa fa-eye" style="display: inline"></i>
+  </div></div>
+  <div class="card mb-4"><div class="card-body">
+    <div id="content123457"><strong>2 - Lecture 1 Recording</strong> (VoD)</div>
+    <input type="button" class="vodbutton" value="Watch Video" id="vod_123457" data-url="https://cms.giu-uni.de/Uploads/rec1.mp4">
+    <i class="fa fa-eye" style="display:none"></i>
+  </div></div>
+  <div class="card mb-4"><div class="card-body">
+    <div id="content123458"><strong>3 - Lecture 2 Recording</strong> (VoD)</div>
+    <input type="button" class="vodbutton" value="Watch Video" id="vod_123458" data-target="#modal_123458">
+  </div></div>
+  <div class="card mb-4"><div class="card-body">
+    <div id="content123459"><strong>4 - Zoom session</strong> (VoD)</div>
+    <a href="https://zoom.example.com/rec/share/abc">Recording link</a>
+    <a class="contentbtn" href="#">Details</a>
+  </div></div>
+</div>
+
+<div class="weeksdata">
+  <h2 class="text-big">Week: 2025-02-08</h2>
+  <div class="card mb-4"><div class="card-body">
+    <div id="content200001"><strong>Assignment 1</strong> (Assignment)</div>
+    <a download href="javascript:alert(document.cookie)">Download</a>
+  </div></div>
+  <div class="card mb-4"><div class="card-body">
+    <div id="content200002"><strong>Solutions</strong> (Solution)</div>
+    <a download href="http://cms.giu-uni.de/Uploads/sol1.pdf">Download</a>
+  </div></div>
+  <div class="card mb-4"><div class="card-body">
+    <div id="content200003"><strong>Leaked</strong> (Other)</div>
+    <a download href="https://user:pass@cms.giu-uni.de/Uploads/x.pdf">Download</a>
+  </div></div>
+</div>
+
+<div class="weeksdata">
+  <h2 class="text-big">Week: empty</h2>
+</div>
+</body>
+</html>
