@@ -45,7 +45,19 @@ it downloads in encrypted storage on the device, and otherwise only asks GitHub 
 
 ## Screenshots
 
-Screenshots are not published yet.
+<table>
+  <tr>
+    <td align="center"><img src="docs/screenshots/home.png" alt="Home" width="200"><br><sub>Home</sub></td>
+    <td align="center"><img src="docs/screenshots/schedule.png" alt="Weekly schedule" width="200"><br><sub>Weekly schedule</sub></td>
+    <td align="center"><img src="docs/screenshots/courses.png" alt="Courses with new items" width="200"><br><sub>Courses with new items</sub></td>
+    <td align="center"><img src="docs/screenshots/attendance.png" alt="Attendance and warnings" width="200"><br><sub>Attendance and warnings</sub></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/screenshots/sign-in.png" alt="Sign-in, or explore the demo" width="200"><br><sub>Sign-in, or explore the demo</sub></td>
+  </tr>
+</table>
+
+Shown in the built-in demo; the student, courses and grades are invented.
 
 ## Download and install
 
