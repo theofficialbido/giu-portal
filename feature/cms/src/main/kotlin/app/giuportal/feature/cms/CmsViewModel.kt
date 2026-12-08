@@ -6,6 +6,7 @@ import app.giuportal.core.data.cache.Cached
 import app.giuportal.core.data.cms.CmsRepository
 import app.giuportal.core.data.db.DownloadEntity
 import app.giuportal.core.data.downloads.DownloadRepository
+import app.giuportal.core.data.downloads.UnsupportedFileException
 import app.giuportal.core.data.settings.SettingsRepository
 import app.giuportal.core.data.sync.SyncEngine
 import app.giuportal.core.data.sync.SyncTarget
@@ -147,10 +148,15 @@ class CmsViewModel
                     .onSuccess {
                         markOpened(item)
                         then(it)
-                    }.onFailure {
+                    }.onFailure { e ->
                         _message.value =
-                            UiMessage("Couldn't download \"${item.title}\". Check your connection and try again.") {
-                                download(item, then)
+                            if (e is UnsupportedFileException) {
+                                // Not a connection problem (the demo, an unsupported type): retrying won't help.
+                                UiMessage("Couldn't download \"${item.title}\": ${e.message}.")
+                            } else {
+                                UiMessage("Couldn't download \"${item.title}\". Check your connection and try again.") {
+                                    download(item, then)
+                                }
                             }
                     }
                 _downloading.update { it - item.id }

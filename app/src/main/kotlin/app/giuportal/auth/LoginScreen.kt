@@ -23,9 +23,11 @@ import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Explore
 import androidx.compose.material.icons.outlined.School
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.VisibilityOff
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -49,10 +51,12 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import app.giuportal.core.data.auth.AuthRepository
 import app.giuportal.core.data.auth.LoginResult
+import app.giuportal.core.data.demo.DemoMode
 import app.giuportal.core.ui.Banner
 import app.giuportal.core.ui.GlassDefaults
 import app.giuportal.core.ui.GlassFieldShape
 import app.giuportal.core.ui.PrimaryButton
+import app.giuportal.core.ui.SecondaryButton
 import app.giuportal.core.ui.Tone
 import app.giuportal.core.ui.glass
 import app.giuportal.core.ui.glassTextFieldColors
@@ -74,9 +78,20 @@ class LoginViewModel
     @Inject
     constructor(
         private val auth: AuthRepository,
+        private val demo: DemoMode,
     ) : ViewModel() {
         private val _ui = MutableStateFlow(LoginUi())
         val ui: StateFlow<LoginUi> = _ui.asStateFlow()
+
+        /** Opens the app on the invented demo account (offline; nothing is signed in or saved). */
+        fun exploreDemo() {
+            if (_ui.value.busy) return
+            _ui.value = LoginUi(busy = true)
+            viewModelScope.launch {
+                val opened = runCatching { demo.start() }.getOrDefault(false)
+                _ui.value = LoginUi(busy = false, error = if (opened) null else "Couldn't open the demo. Try again.")
+            }
+        }
 
         /** Takes ownership of [password] and zeroes it (AuthRepository does so right after hashing). */
         fun login(
@@ -145,7 +160,12 @@ fun LoginScreen(viewModel: LoginViewModel = hiltViewModel()) {
                 Modifier.size(64.dp).background(MaterialTheme.colorScheme.primary, CircleShape),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(Icons.Outlined.School, null, tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(34.dp))
+                Icon(
+                    Icons.Outlined.School,
+                    null,
+                    tint = MaterialTheme.colorScheme.onPrimary,
+                    modifier = Modifier.size(34.dp),
+                )
             }
             Text("GIU Portal", style = MaterialTheme.typography.headlineMedium, color = GiuTheme.colors.signalText)
             Text(
@@ -198,6 +218,20 @@ fun LoginScreen(viewModel: LoginViewModel = hiltViewModel()) {
                 enabled = canSubmit || ui.busy,
                 loading = ui.busy,
                 modifier = Modifier.fillMaxWidth(),
+            )
+            HorizontalDivider(color = GiuTheme.colors.glassBorder)
+            SecondaryButton(
+                "Explore the demo",
+                onClick = viewModel::exploreDemo,
+                enabled = !ui.busy,
+                icon = Icons.Outlined.Explore,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Text(
+                "No account needed: a made-up student's week, grades and courses. Works offline, and nothing is saved.",
+                style = MaterialTheme.typography.bodySmall,
+                color = GiuTheme.colors.inkMuted,
+                textAlign = TextAlign.Center,
             )
         }
     }

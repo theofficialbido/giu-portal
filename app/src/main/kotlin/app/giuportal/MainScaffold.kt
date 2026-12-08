@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -29,6 +30,7 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
@@ -41,12 +43,14 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.Logout
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.HowToReg
 import androidx.compose.material.icons.filled.School
 import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.Description
+import androidx.compose.material.icons.outlined.Explore
 import androidx.compose.material.icons.outlined.Grade
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.HowToReg
@@ -64,6 +68,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalDrawerSheet
 import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -105,6 +110,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import app.giuportal.core.data.demo.DemoMode
 import app.giuportal.core.data.settings.AppSettings
 import app.giuportal.core.data.settings.SettingsRepository
 import app.giuportal.core.ui.AmbientBackground
@@ -205,7 +211,13 @@ class MainViewModel
     @Inject
     constructor(
         private val repository: SettingsRepository,
+        private val demoMode: DemoMode,
     ) : ViewModel() {
+        /** True while the invented demo account is open (labelled, with Exit demo). */
+        val demo: StateFlow<Boolean> = demoMode.active
+
+        fun exitDemo() = viewModelScope.launch { demoMode.exit() }
+
         /** Null until the settings have loaded, so the first frame can wait for the user's theme (see MainActivity). */
         val settings: StateFlow<AppSettings?> =
             repository.settings.stateIn(viewModelScope, SharingStarted.Eagerly, null)
@@ -257,6 +269,7 @@ fun MainScaffold(
     val onTab = backStack?.destination?.route == ROUTE_TABS
     val feedback = remember { FeedbackState() }
     val showWhatsNew by viewModel.showWhatsNew.collectAsStateWithLifecycle()
+    val demo by viewModel.demo.collectAsStateWithLifecycle()
     val haptics = rememberHaptics()
     val backdrop = rememberGlassBackdrop()
     // One tick per tab change, whether it came from a tap or a swipe.
@@ -309,6 +322,11 @@ fun MainScaffold(
             CompositionLocalProvider(LocalGlassBackdrop provides backdrop) {
                 AppDrawer(
                     nickname = settings.nickname,
+                    demo = demo,
+                    onExitDemo = {
+                        scope.launch { drawer.close() }
+                        viewModel.exitDemo()
+                    },
                     shown = drawerShown,
                     current = if (onTab && drawerShown) Tab.entries[pager.targetPage] else null,
                     onTab = { tab ->
@@ -340,69 +358,83 @@ fun MainScaffold(
                     LocalOpenMenu provides openMenu,
                     LocalFeedback provides feedback,
                 ) {
-                    NavHost(
-                        nav,
-                        startDestination = ROUTE_TABS,
-                        modifier = Modifier.fillMaxSize(),
-                        enterTransition = { enterFor(reduceMotion) },
-                        exitTransition = { exitFor(reduceMotion) },
-                        popEnterTransition = { popEnterFor(reduceMotion) },
-                        popExitTransition = { popExitFor(reduceMotion) },
-                    ) {
-                        composable(ROUTE_TABS) {
-                            val tabModifier = Modifier.statusBarsPadding()
-                            CompositionLocalProvider(LocalFloatingBarPadding provides barPadding) {
-                                HorizontalPager(
-                                    state = pager,
-                                    modifier = Modifier.fillMaxSize(),
-                                    // Build the neighbouring tabs ahead of the swipe instead of during it.
-                                    beyondViewportPageCount = if (prebuildNeighbours) 1 else 0,
-                                    key = { Tab.entries[it].route },
-                                ) { page ->
-                                    when (Tab.entries[page]) {
-                                        Tab.SCHEDULE -> {
-                                            ScheduleScreen(
-                                                tabModifier,
-                                                active = pager.settledPage == Tab.SCHEDULE.ordinal,
-                                            )
-                                        }
+                    // The demo account is labelled on every screen: a strip under the status bar, which the screens
+                    // below then don't pad for again.
+                    Column(Modifier.fillMaxSize()) {
+                        if (demo) DemoStrip(onExit = viewModel::exitDemo)
+                        NavHost(
+                            nav,
+                            startDestination = ROUTE_TABS,
+                            modifier =
+                                Modifier
+                                    .fillMaxWidth()
+                                    .weight(1f)
+                                    .then(
+                                        if (demo) Modifier.consumeWindowInsets(WindowInsets.statusBars) else Modifier,
+                                    ),
+                            enterTransition = { enterFor(reduceMotion) },
+                            exitTransition = { exitFor(reduceMotion) },
+                            popEnterTransition = { popEnterFor(reduceMotion) },
+                            popExitTransition = { popExitFor(reduceMotion) },
+                        ) {
+                            composable(ROUTE_TABS) {
+                                val tabModifier = Modifier.statusBarsPadding()
+                                CompositionLocalProvider(LocalFloatingBarPadding provides barPadding) {
+                                    HorizontalPager(
+                                        state = pager,
+                                        modifier = Modifier.fillMaxSize(),
+                                        // Build the neighbouring tabs ahead of the swipe instead of during it.
+                                        beyondViewportPageCount = if (prebuildNeighbours) 1 else 0,
+                                        key = { Tab.entries[it].route },
+                                    ) { page ->
+                                        when (Tab.entries[page]) {
+                                            Tab.SCHEDULE -> {
+                                                ScheduleScreen(
+                                                    tabModifier,
+                                                    active = pager.settledPage == Tab.SCHEDULE.ordinal,
+                                                )
+                                            }
 
-                                        Tab.ATTENDANCE -> {
-                                            AttendanceScreen(tabModifier)
-                                        }
+                                            Tab.ATTENDANCE -> {
+                                                AttendanceScreen(tabModifier)
+                                            }
 
-                                        Tab.HOME -> {
-                                            HomeScreen(
-                                                modifier = tabModifier,
-                                                onSignInAgain = { nav.openSettings() },
-                                                onOpenExams = { nav.openSection(PortalSection.EXAMS) },
-                                                onOpenSchedule = { goTo(Tab.SCHEDULE) },
-                                                onOpenAttendance = { goTo(Tab.ATTENDANCE) },
-                                                onOpenCourses = { goTo(Tab.CMS) },
-                                            )
-                                        }
+                                            Tab.HOME -> {
+                                                HomeScreen(
+                                                    modifier = tabModifier,
+                                                    onSignInAgain = { nav.openSettings() },
+                                                    onOpenExams = { nav.openSection(PortalSection.EXAMS) },
+                                                    onOpenSchedule = { goTo(Tab.SCHEDULE) },
+                                                    onOpenAttendance = { goTo(Tab.ATTENDANCE) },
+                                                    onOpenCourses = { goTo(Tab.CMS) },
+                                                )
+                                            }
 
-                                        Tab.CMS -> {
-                                            CmsScreen(tabModifier)
+                                            Tab.CMS -> {
+                                                CmsScreen(tabModifier)
+                                            }
                                         }
                                     }
                                 }
                             }
-                        }
-                        composable(
-                            "$ROUTE_SECTION/{$ARG_SECTION}",
-                            arguments = listOf(navArgument(ARG_SECTION) { type = NavType.StringType }),
-                        ) { entry ->
-                            val section =
-                                PortalSection.entries.firstOrNull { it.name == entry.arguments?.getString(ARG_SECTION) }
-                                    ?: PortalSection.GRADES
-                            Box(Modifier.navigationBarsPadding()) {
-                                PortalSectionScreen(section = section, onBack = { nav.popBackStack() })
+                            composable(
+                                "$ROUTE_SECTION/{$ARG_SECTION}",
+                                arguments = listOf(navArgument(ARG_SECTION) { type = NavType.StringType }),
+                            ) { entry ->
+                                val section =
+                                    PortalSection.entries.firstOrNull {
+                                        it.name ==
+                                            entry.arguments?.getString(ARG_SECTION)
+                                    }
+                                        ?: PortalSection.GRADES
+                                Box(Modifier.navigationBarsPadding()) {
+                                    PortalSectionScreen(section = section, onBack = { nav.popBackStack() })
+                                }
                             }
-                        }
-                        composable(ROUTE_SETTINGS) {
-                            Box(Modifier.navigationBarsPadding()) {
-                                SettingsScreen(onWiped = onWiped, onBack = { nav.popBackStack() })
+                            composable(ROUTE_SETTINGS) {
+                                Box(Modifier.navigationBarsPadding()) {
+                                    SettingsScreen(onWiped = onWiped, onBack = { nav.popBackStack() })
+                                }
                             }
                         }
                     }
@@ -514,7 +546,10 @@ private fun FloatingTabBar(
                         val pos = position().coerceIn(0f, tabs.lastIndex.toFloat())
                         val unit = constraints.maxWidth / tabs.size.toFloat()
                         val placeable = measurable.measure(Constraints.fixed(unit.roundToInt(), constraints.maxHeight))
-                        layout(constraints.maxWidth, constraints.maxHeight) { placeable.place((unit * pos).roundToInt(), 0) }
+                        layout(
+                            constraints.maxWidth,
+                            constraints.maxHeight,
+                        ) { placeable.place((unit * pos).roundToInt(), 0) }
                     }.background(indicator, CircleShape),
             )
             Row(Modifier.fillMaxSize().selectableGroup(), verticalAlignment = Alignment.CenterVertically) {
@@ -550,6 +585,8 @@ private fun FloatingTabBar(
 @Composable
 private fun AppDrawer(
     nickname: String,
+    demo: Boolean,
+    onExitDemo: () -> Unit,
     shown: Boolean,
     current: Tab?,
     onTab: (Tab) -> Unit,
@@ -575,7 +612,7 @@ private fun AppDrawer(
                 .verticalScroll(rememberScrollState())
                 .padding(vertical = 12.dp),
         ) {
-            ProfileHeader(nickname)
+            ProfileHeader(nickname, demo)
             DRAWER_TABS.forEach { tab ->
                 DrawerItem(tab.label, tab.icon, selected = tab == current) { onTab(tab) }
             }
@@ -587,12 +624,50 @@ private fun AppDrawer(
             )
             DrawerItem("Mail", Icons.Outlined.Mail, onClick = onMail)
             DrawerItem("Settings", Icons.Outlined.Settings, onClick = onSettings)
+            if (demo) DrawerItem("Exit demo", Icons.AutoMirrored.Outlined.Logout, onClick = onExitDemo)
+        }
+    }
+}
+
+/**
+ * "Demo account" across the top of every screen while the demo is open, with the way out. Pads for the status bar
+ * itself; the screens below it don't.
+ */
+@Composable
+private fun DemoStrip(onExit: () -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .background(GiuTheme.colors.signal)
+            .statusBarsPadding()
+            .heightIn(min = 36.dp)
+            .padding(start = 16.dp, end = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            Icons.Outlined.Explore,
+            contentDescription = null,
+            tint = GiuTheme.colors.onSignal,
+            modifier = Modifier.size(18.dp),
+        )
+        Text(
+            "Demo · invented data, offline",
+            style = MaterialTheme.typography.labelLarge,
+            color = GiuTheme.colors.onSignal,
+            maxLines = 1,
+            modifier = Modifier.padding(start = 8.dp).weight(1f),
+        )
+        TextButton(onClick = onExit) {
+            Text("Exit demo", style = MaterialTheme.typography.labelLarge, color = GiuTheme.colors.onSignal)
         }
     }
 }
 
 @Composable
-private fun ProfileHeader(nickname: String) {
+private fun ProfileHeader(
+    nickname: String,
+    demo: Boolean = false,
+) {
     Row(
         Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -608,8 +683,16 @@ private fun ProfileHeader(nickname: String) {
             )
         }
         Column(Modifier.padding(start = 12.dp)) {
-            Text(if (nickname.isBlank()) "GIU student" else "👋 $nickname", style = MaterialTheme.typography.titleMedium, maxLines = 1)
-            Text("GIU Portal", style = MaterialTheme.typography.bodySmall, color = GiuTheme.colors.signalText)
+            Text(
+                if (nickname.isBlank()) "GIU student" else "👋 $nickname",
+                style = MaterialTheme.typography.titleMedium,
+                maxLines = 1,
+            )
+            Text(
+                if (demo) "Demo account" else "GIU Portal",
+                style = MaterialTheme.typography.bodySmall,
+                color = GiuTheme.colors.signalText,
+            )
         }
     }
 }

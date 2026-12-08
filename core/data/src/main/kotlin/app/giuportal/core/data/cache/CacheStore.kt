@@ -1,5 +1,6 @@
 package app.giuportal.core.data.cache
 
+import app.giuportal.core.data.db.GiuDatabase
 import app.giuportal.core.data.db.PageCacheEntity
 import app.giuportal.core.data.session.Session
 import kotlinx.coroutines.Dispatchers
@@ -105,8 +106,16 @@ class CacheStore
             key: String,
             serializer: KSerializer<T>,
             value: T,
+        ): Boolean = putInto(session.requireDatabase(), key, serializer, value)
+
+        /** [put] into a database that isn't open in the session yet (the demo account fills its own before opening). */
+        internal suspend fun <T> putInto(
+            database: GiuDatabase,
+            key: String,
+            serializer: KSerializer<T>,
+            value: T,
         ): Boolean {
-            val dao = session.requireDatabase().cache()
+            val dao = database.cache()
             val text = json.encodeToString(serializer, value)
             val hash = sha256(text)
             val old = dao.get(key)

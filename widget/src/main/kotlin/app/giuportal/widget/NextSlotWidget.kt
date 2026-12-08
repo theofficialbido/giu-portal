@@ -224,6 +224,8 @@ object WidgetModule {
             val s = settings.settings.first()
             // Only with the vault open; a locked app must not overwrite the snapshot with an empty schedule.
             if (s.widget && session.database() == null) return@WidgetRefresher
+            // The demo's invented timetable never reaches the home screen.
+            if (session.demo.value) return@WidgetRefresher
             if (s.widget) store.write(schedule.displayAll().first(), s.slotTimings) else store.clear()
             if (GlanceAppWidgetManager(context).getGlanceIds(NextSlotWidget::class.java).isNotEmpty()) {
                 NextSlotWidget().updateAll(context)

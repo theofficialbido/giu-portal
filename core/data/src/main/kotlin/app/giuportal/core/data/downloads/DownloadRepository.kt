@@ -135,6 +135,7 @@ class DownloadRepository
 
         suspend fun download(item: CmsItem): DownloadEntity =
             withContext(Dispatchers.IO) {
+                if (session.demo.value) throw UnsupportedFileException("The demo has no real files to download")
                 val url = item.url?.toHttpUrl() ?: throw UnsupportedFileException("Nothing to download")
                 if (url.host != GiuHosts.CMS) throw UnsupportedFileException("Only CMS files are downloaded in the app")
                 val base = sha256(item.id + "|" + url).take(24)

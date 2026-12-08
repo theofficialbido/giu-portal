@@ -35,7 +35,7 @@ class CmsRepository
         private val cache: CacheStore,
         private val session: Session,
     ) {
-        private object Keys {
+        internal object Keys {
             const val HOME = "cms:home"
             const val SEMESTERS = "cms:semesters"
 
@@ -79,6 +79,7 @@ class CmsRepository
         }
 
         suspend fun syncSemesters(): SectionSync<List<CmsSemester>> {
+            if (session.demo.value) return unchanged(cache.get(Keys.SEMESTERS, semestersSerializer)?.value.orEmpty())
             val page = page(CmsEndpoints.ALL_COURSES)
             val semesters = CmsSemestersParser.parse(page.html, page.url.toString())
             val old = cache.get(Keys.SEMESTERS, semestersSerializer)?.value
@@ -87,11 +88,18 @@ class CmsRepository
 
         suspend fun syncCourse(course: CmsCourse): SectionSync<CmsCourseContent> {
             require(course.id.isNotEmpty() && course.seasonId.isNotEmpty()) { "course has no id" }
+            if (session.demo.value) {
+                // The demo works offline: a course it has no content for just shows as empty.
+                val cached = cache.get(Keys.course(course), CmsCourseContent.serializer())?.value
+                return unchanged(cached ?: CmsCourseContent("", emptyList()))
+            }
             val page = page(CmsEndpoints.course(course.id, course.seasonId))
             val content = CmsCourseParser.parse(page.html, page.url.toString())
             val old = cache.get(Keys.course(course), CmsCourseContent.serializer())?.value
             return SectionSync(old, content, cache.put(Keys.course(course), CmsCourseContent.serializer(), content))
         }
+
+        private fun <T> unchanged(value: T) = SectionSync(value, value, changed = false)
 
         private suspend fun page(url: HttpUrl): PageResult.Page =
             when (val r = fetcher.get(url)) {

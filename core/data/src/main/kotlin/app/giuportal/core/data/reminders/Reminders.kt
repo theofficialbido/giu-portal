@@ -144,7 +144,8 @@ class Reminders
                     }
                     return@withLock
                 }
-                if (session.database() == null) return@withLock
+                // The demo's invented classes and exams must never ring.
+                if (session.database() == null || session.demo.value) return@withLock
                 val plan =
                     ReminderPlanner.plan(
                         schedule.data().first(),

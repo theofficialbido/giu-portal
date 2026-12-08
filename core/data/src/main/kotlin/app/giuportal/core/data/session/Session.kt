@@ -58,6 +58,14 @@ class Session
         private var credentials: NtlmCredentials? = null
         private var backgroundUsers = 0
 
+        private val demoState = MutableStateFlow(false)
+
+        /**
+         * True while the demo account is open: an in-memory database of invented data, no vault, no credentials, and
+         * nothing fetched (the HTTP client refuses every request while this is true).
+         */
+        val demo: StateFlow<Boolean> = demoState.asStateFlow()
+
         @Synchronized
         override fun current(): NtlmCredentials? = credentials
 
@@ -80,8 +88,35 @@ class Session
             _state.value = SessionState.Unlocked
         }
 
+        /**
+         * Opens the demo account on [database] (in memory, already filled). Only from the sign-in screen: never while a
+         * real account is signed in or locked, so demo data can't mix with it.
+         */
+        @Synchronized
+        fun startDemo(database: GiuDatabase): Boolean {
+            if (_state.value != SessionState.LoggedOut || vault.exists() || databaseState.value != null) {
+                database.close()
+                return false
+            }
+            demoState.value = true
+            databaseState.value = database
+            _state.value = SessionState.Unlocked
+            return true
+        }
+
+        /** Leaves the demo: the in-memory database and everything in it are gone, and sign-in shows again. */
+        @Synchronized
+        fun endDemo() {
+            if (!demoState.value) return
+            close()
+            demoState.value = false
+            _state.value = initialState()
+        }
+
         @Synchronized
         fun lock() {
+            // The demo has nothing to protect and no vault to reopen: it stays open until "Exit demo".
+            if (demoState.value) return
             if (_state.value != SessionState.Unlocked) return
             if (backgroundUsers == 0) close()
             _state.value = initialState()
@@ -90,6 +125,7 @@ class Session
         /** Opens a device-protected vault for a sync run without unlocking the UI. False if that isn't possible. */
         @Synchronized
         fun acquireBackground(): Boolean {
+            if (demoState.value) return false
             if (secrets == null) {
                 if (vault.protection() != Protection.DEVICE) return false
                 open(vault.openDevice())
@@ -108,6 +144,7 @@ class Session
         @Synchronized
         fun forceClose() {
             backgroundUsers = 0
+            demoState.value = false
             close()
             _state.value = initialState()
         }

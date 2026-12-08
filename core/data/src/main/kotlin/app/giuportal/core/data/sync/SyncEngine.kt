@@ -96,6 +96,11 @@ class SyncEngine
             notify: Boolean,
         ): SyncStatus =
             mutex.withLock {
+                // The demo account is invented data and never contacts GIU: a refresh just reports "up to date".
+                if (session.demo.value) {
+                    _status.value = SyncStatus(lastFinished = Instant.now())
+                    return@withLock _status.value
+                }
                 _status.update { it.copy(running = true) }
                 val errors = mutableMapOf<SyncTarget, String>()
                 val events = mutableListOf<ChangeEvent>()
