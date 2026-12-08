@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.1.0
+
+- Automatic updates from GitHub Releases: a daily check (on by default, Settings, Updates), a "Check now" button, a
+  notification and an in-app prompt with the release notes (Update, Later, Skip this version). Downloads are size-checked
+  and installed only if signed with the same key as the installed app, through Android's installer.
+- The updater uses its own HTTP client limited to GitHub's release hosts; the portal client's allowlist, pinning and
+  redirect rules are unchanged.
+- "Explore the demo" on the sign-in screen: the whole app with a made-up student's data, offline and in memory only,
+  labelled Demo on every screen, with "Exit demo" to return to sign-in.
+
 ## 1.0.0
 
 First public release.

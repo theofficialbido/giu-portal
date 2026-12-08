@@ -1,7 +1,8 @@
 # Threat model
 
 **System:** an unofficial Android app that signs in to `portal.giu-uni.de` and `cms.giu-uni.de` (IIS, Windows
-Authentication / NTLM) directly from the phone, scrapes the pages, and keeps the results offline.
+Authentication / NTLM) directly from the phone, scrapes the pages, and keeps the results offline. Separately, it checks
+the project's GitHub Releases for new versions and, on request, installs them (section 8).
 
 **Assets, most valuable first:**
 
@@ -11,7 +12,8 @@ Authentication / NTLM) directly from the phone, scrapes the pages, and keeps the
 4. Session cookies (`ASP.NET_SessionId`), kept in memory only.
 
 **Trust boundaries:** the app's sandbox ↔ other apps; the device ↔ the network; the app ↔ GIU's servers (whose
-HTML is treated as hostile); the build ↔ third-party dependencies.
+HTML is treated as hostile); the app ↔ GitHub (release metadata treated as hostile; APKs trusted only by signature);
+the build ↔ third-party dependencies.
 
 **Out of scope, deliberately:** an attacker who controls GIU's servers *and* wants your GIU data (they already have
 it); a fully compromised OS or kernel; nation-state hardware attacks on the TEE.
@@ -85,7 +87,7 @@ Status: ✅ implemented and tested · 🔧 implemented, not yet verified on a de
 | T | Malicious dependency version | Versions pinned in the catalog; Gradle dependency verification (checksums + PGP); Renovate PRs reviewed | 🔧 see CI |
 | T | Tampered Gradle wrapper | Wrapper validation in CI; distribution SHA-256 pinned | 🔧 CI |
 | T | Known-vulnerable dependency | OSV-Scanner over `verification-metadata.xml` in CI | 🔧 CI |
-| T | Remote code updates (OTA) | None. No OTA, no dynamic code loading (lint `UnsafeDynamicallyLoadedCode` as error) | ✅ |
+| T | Remote code updates (OTA) | No dynamic code loading (lint `UnsafeDynamicallyLoadedCode` as error). App updates are whole APKs installed by Android's PackageInstaller after the user confirms, and only if signed with the installed app's key (section 8) | ✅ |
 | T | Signing key theft | Key outside the repo (Gradle property / env var); sideload only | 🔧 |
 | T | Build non-reproducible, so the APK can't be compared with the source | Reproducible-build check in CI (two clean builds, same hash) | 🔧 CI |
 
@@ -96,6 +98,30 @@ Status: ✅ implemented and tested · 🔧 implemented, not yet verified on a de
 | I | Secrets in logs | No logging in release: R8 removes `android.util.Log` and `println`; Timber is debug-only and not shipped; `toString()` of credential classes redacted | ✅ by configuration; 📅 logcat sweep |
 | I | Crash reports with data | No crash SDK, no analytics, no telemetry | ✅ |
 | I | Leftovers after logout | `WipeManager`: work, hooks, session, vault + all Keystore keys, DB, settings, files, caches; process restart | 🔧 instrumented test |
+
+### 8. The app updater (GitHub Releases)
+
+Once a day (WorkManager, network required; on by default, can be turned off) and on "Check now", the app fetches
+`https://api.github.com/repos/{owner}/{repo}/releases/latest` (`updateRepo` build property). On "Update" it downloads the
+release's `.apk` asset and hands it to Android's PackageInstaller.
+
+| STRIDE | Threat | Control | Status |
+|---|---|---|---|
+| T/E | Malicious or tampered APK (compromised GitHub account or release, MITM, wrong asset) | Before install: size equals the asset's declared size; `getPackageArchiveInfo(GET_SIGNING_CERTIFICATES)` must show this app's package name, a higher `versionCode`, and the same signing certificate(s) as the installed app (or a v3 rotation whose lineage includes it). Otherwise refused and deleted. Android's installer re-verifies the signature and asks the user to confirm. A stolen GitHub account without the signing key can't ship an installable update | ✅ `SignerCheckTest`; 🔧 on device |
+| I | Portal credentials or cookies reach GitHub, or the updater reaches GIU | Separate OkHttp client (`UpdateHttpClient`) with its own allowlist (`HostPolicy.GitHubReleases`: `api.github.com`, `github.com`, `objects.githubusercontent.com`, `release-assets.githubusercontent.com`), no authenticator, no cookie jar, no cache. The portal client's allowlist doesn't include GitHub | ✅ `the GitHub policy and the portal policy share no host` |
+| S/T | Redirect to a hostile host or HTTP downgrade during download | Automatic redirects off; `SafeRedirectInterceptor` follows only HTTPS hops inside the GitHub allowlist (max 5), allowlist checked again at network level | ✅ `a redirect off the updater's allowlist…`, `a redirect to plain HTTP is refused` |
+| S | MITM on GitHub with a user-installed CA | System CAs only (NSC base config; no user CAs, no debug overrides). GitHub is not pinned (its CAs rotate; a stale pin would silently stop updates); integrity rests on the signature check above | ⚖️ by design |
+| D | Huge download or answer exhausts storage or memory | Release JSON capped at 1 MiB; APK capped at the declared size (itself at most 150 MiB), counted while streaming | ✅ `downloads over the size limit are refused…` |
+| T | Malformed or hostile release JSON (spoofed text, links elsewhere) | Strict parsing; tag must carry a version number; the APK link must be HTTPS on the allowlist; notes and names stripped of control/bidi characters, capped, shown as plain text (no WebView, no links) | ✅ `GitHubReleaseParserTest` |
+| D | Downgrade to an older, vulnerable version | Only a release with a higher version name is offered; the APK's `versionCode` must exceed the installed one | ✅ `AppVersionTest`; ✅ by check |
+| T | APK swapped between check and install | Downloaded to app-private `cacheDir/updates` (no other app can write there), verified, then streamed into the PackageInstaller session from that file | ✅ by design |
+| E | Another app spoofs install results or reaches the status receiver | `UpdateInstallReceiver` is not exported and has no intent filter; only the explicit PendingIntent given to PackageInstaller (mutable because the installer fills in the status) reaches it. The CI exported-components check is unchanged | 🔧 CI |
+| I | Update checks used for tracking | Unauthenticated GET; no account, device or usage data; User-Agent is only the app name and version. GitHub sees the IP address and the time of the check, as for any download. Automatic checks can be turned off | ⚖️ documented in the README |
+| — | Install permission | `REQUEST_INSTALL_PACKAGES`; Android additionally requires the user to allow "Install unknown apps" for this app, and shows its own confirmation for every install. Nothing installs silently | ✅ by platform |
+
+The demo account ("Explore the demo") is also isolated: it opens only when no account is stored, keeps its invented
+data in an in-memory database and its settings in memory, and while it is open the portal client refuses every request
+(`OfflineInterceptor`) and update checks are skipped. "Exit demo" or a process restart discards it.
 
 ## Known gaps
 
