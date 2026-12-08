@@ -19,6 +19,7 @@ import app.giuportal.core.data.session.SessionState
 import app.giuportal.core.data.settings.SettingsRepository
 import app.giuportal.core.security.Protection
 import app.giuportal.core.ui.AmbientBackground
+import app.giuportal.update.UpdatePrompt
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -81,9 +82,14 @@ fun AppRoot(
         when (val s = state) {
             // The main shell draws its own backdrop, inside what its floating glass blurs.
             SessionState.Unlocked -> MainScaffold(onWiped)
+
             SessionState.LoggedOut -> AmbientBackground(Modifier.fillMaxSize()) { LoginScreen() }
+
             is SessionState.Locked -> Locked(s.protection, appLock, autoUnlockFailed, onWiped)
         }
+        // A newer version found by a check (Settings, Updates, or the daily one): offered over sign-in and the app,
+        // never over the lock screen.
+        if (state !is SessionState.Locked) UpdatePrompt()
     }
 }
 

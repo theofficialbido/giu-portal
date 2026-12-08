@@ -6,6 +6,7 @@ import androidx.lifecycle.ProcessLifecycleOwner
 import androidx.work.Configuration
 import app.giuportal.core.data.reminders.Reminders
 import app.giuportal.core.data.schedule.ReadyData
+import app.giuportal.core.data.update.UpdateRepository
 import app.giuportal.lock.AppLockObserver
 import app.giuportal.notify.AppNotifier
 import dagger.Lazy
@@ -32,6 +33,8 @@ class GiuApplication :
 
     @Inject lateinit var readyData: Lazy<ReadyData>
 
+    @Inject lateinit var updates: Lazy<UpdateRepository>
+
     /** Lives as long as the process; start-up work that needn't block the first frame runs here. */
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
@@ -47,6 +50,8 @@ class GiuApplication :
             notifier.createChannels()
             readyData.get().start(appScope)
             reminders.get().start(appScope)
+            // The daily update check (Settings, Updates); a failure here must not stop the rest of start-up.
+            runCatching { updates.get().start() }
         }
         ProcessLifecycleOwner.get().lifecycle.addObserver(lockObserver)
     }

@@ -17,6 +17,8 @@ import app.giuportal.core.data.reminders.ReminderKind
 import app.giuportal.core.data.reminders.ReminderNotifier
 import app.giuportal.core.data.sync.ChangeEvent
 import app.giuportal.core.data.sync.Notifier
+import app.giuportal.core.data.update.ReleaseInfo
+import app.giuportal.core.data.update.UpdateNotifier
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -31,13 +33,15 @@ class AppNotifier
     constructor(
         @ApplicationContext private val context: Context,
     ) : Notifier,
-        ReminderNotifier {
+        ReminderNotifier,
+        UpdateNotifier {
         fun createChannels() {
             val channels =
                 listOf(
                     channel(CHANNEL, "Portal updates", "New grades, exams, payments, announcements and course content"),
                     channel(CHANNEL_CLASSES, "Class reminders", "Before each class, if you turn class reminders on"),
                     channel(CHANNEL_EXAMS, "Exam reminders", "Before each exam, if you turn exam reminders on"),
+                    channel(CHANNEL_APP_UPDATES, "App updates", "When a new version of GIU Portal is published"),
                 )
             context.getSystemService(NotificationManager::class.java).createNotificationChannels(channels)
         }
@@ -125,6 +129,26 @@ class AppNotifier
             }
         }
 
+        /** One per new version (the updater remembers which it notified). Tapping opens the app's update prompt. */
+        override fun updateAvailable(release: ReleaseInfo) {
+            if (!permitted()) return
+            val notification =
+                NotificationCompat
+                    .Builder(context, CHANNEL_APP_UPDATES)
+                    .setSmallIcon(R.drawable.ic_notification)
+                    .setContentTitle("GIU Portal ${release.version} is available")
+                    .setContentText("Tap to see what's new and update.")
+                    .setCategory(NotificationCompat.CATEGORY_RECOMMENDATION)
+                    .setContentIntent(tapIntent())
+                    .setAutoCancel(true)
+                    .build()
+            try {
+                NotificationManagerCompat.from(context).notify(ID_APP_UPDATE, notification)
+            } catch (_: SecurityException) {
+                // Permission revoked between the check and the call.
+            }
+        }
+
         private fun describe(e: ChangeEvent): String =
             when (e) {
                 is ChangeEvent.NewGrade -> "New grade posted: ${e.course}"
@@ -139,6 +163,8 @@ class AppNotifier
             const val CHANNEL = "updates"
             const val CHANNEL_CLASSES = "class_reminders"
             const val CHANNEL_EXAMS = "exam_reminders"
+            const val CHANNEL_APP_UPDATES = "app_updates"
+            const val ID_APP_UPDATE = 2
             const val TAG_REMINDER = "reminder"
             const val ID = 1
             const val MAX_LINES = 6

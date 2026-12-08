@@ -9,10 +9,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Palette
-import androidx.compose.material.icons.outlined.Tune
-import androidx.compose.material.icons.outlined.Wallpaper
-import androidx.compose.material.icons.outlined.Widgets
+import androidx.compose.material.icons.outlined.Explore
+import androidx.compose.material.icons.outlined.SystemUpdate
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -29,7 +27,7 @@ import app.giuportal.core.ui.theme.GiuTheme
  * [ITEMS] when a release adds something the user should know about; leave it alone for fixes.
  */
 object WhatsNew {
-    const val VERSION = 2
+    const val VERSION = 3
 
     class Item(
         val icon: ImageVector,
@@ -40,25 +38,15 @@ object WhatsNew {
     val ITEMS =
         listOf(
             Item(
-                Icons.Outlined.Palette,
-                "Colour themes",
-                "Settings, Appearance: keep GIU's marigold or pick Ocean, Indigo, Orchid, Rose, Lime, Lagoon or " +
-                    "Graphite, or any colour you like. The glass and glow follow it, and text stays readable.",
+                Icons.Outlined.SystemUpdate,
+                "Updates inside the app",
+                "GIU Portal checks GitHub for a new version once a day and offers it with its release notes. Before " +
+                    "Android installs it, the app checks it is signed by the same developer. Settings, Updates.",
             ),
             Item(
-                Icons.Outlined.Wallpaper,
-                "Wallpaper colours",
-                "On Android 12 and later, take the accent from your wallpaper instead.",
-            ),
-            Item(
-                Icons.Outlined.Tune,
-                "A tidier Settings",
-                "Grouped by what you reach for, with each setting's value at a glance. Longer options open in a sheet.",
-            ),
-            Item(
-                Icons.Outlined.Widgets,
-                "Widget in your colours",
-                "The next-slot widget uses your theme's accent.",
+                Icons.Outlined.Explore,
+                "A demo to look around",
+                "\"Explore the demo\" on the sign-in screen opens the app with a made-up student's data, offline.",
             ),
         )
 }

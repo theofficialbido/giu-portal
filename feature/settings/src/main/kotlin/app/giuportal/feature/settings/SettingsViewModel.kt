@@ -6,11 +6,14 @@ import android.content.pm.PackageManager
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.giuportal.core.data.auth.AuthRepository
+import app.giuportal.core.data.demo.DemoMode
 import app.giuportal.core.data.settings.AppSettings
 import app.giuportal.core.data.settings.NotificationPrefs
 import app.giuportal.core.data.settings.SettingsRepository
 import app.giuportal.core.data.settings.ThemeMode
 import app.giuportal.core.data.sync.WidgetRefresher
+import app.giuportal.core.data.update.UpdateRepository
+import app.giuportal.core.data.update.UpdateStatus
 import app.giuportal.core.data.wipe.WipeManager
 import app.giuportal.core.security.KeyAliases
 import app.giuportal.core.security.KeystoreKeys
@@ -46,9 +49,27 @@ class SettingsViewModel
         private val wipe: WipeManager,
         private val keys: KeystoreKeys,
         private val widgets: Set<@JvmSuppressWildcards WidgetRefresher>,
+        private val updates: UpdateRepository,
+        private val demoMode: DemoMode,
     ) : ViewModel() {
         val settings: StateFlow<AppSettings> =
             settingsRepository.settings.stateIn(viewModelScope, SharingStarted.Eagerly, AppSettings())
+
+        // ---- Demo account ------------------------------------------------------------------------------------------
+
+        /** True while the invented demo account is open: account, lock, sync and alert settings don't apply. */
+        val demo: StateFlow<Boolean> = demoMode.active
+
+        fun exitDemo() = viewModelScope.launch { demoMode.exit() }
+
+        // ---- Updates -----------------------------------------------------------------------------------------------
+
+        val updateStatus: StateFlow<UpdateStatus> = updates.status
+        val currentVersion: String get() = updates.currentVersion
+
+        fun checkForUpdates() = viewModelScope.launch { updates.check(manual = true) }
+
+        fun setAutoUpdateCheck(enabled: Boolean) = viewModelScope.launch { updates.setAutoCheck(enabled) }
 
         private val _message = MutableStateFlow<String?>(null)
         val message: StateFlow<String?> = _message.asStateFlow()

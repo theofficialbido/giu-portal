@@ -17,5 +17,13 @@
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
             </intent-filter>
         </receiver>
+
+        <!--
+          Not exported and no intent filter: only the PendingIntent this app hands to PackageInstaller reaches it, with
+          the status of an update install.
+        -->
+        <receiver
+            android:name="app.giuportal.core.data.update.UpdateInstallReceiver"
+            android:exported="false" />
     </application>
 </manifest>

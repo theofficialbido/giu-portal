@@ -18,10 +18,12 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.rounded.Alarm
 import androidx.compose.material.icons.rounded.Badge
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Event
+import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material.icons.rounded.Fingerprint
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Mail
@@ -30,6 +32,7 @@ import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Sync
+import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Update
@@ -59,6 +62,10 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.giuportal.core.data.settings.AppSettings
 import app.giuportal.core.data.settings.NotificationPrefs
+import app.giuportal.core.data.settings.UpdatePrefs
+import app.giuportal.core.data.update.AppVersion
+import app.giuportal.core.data.update.CheckResult
+import app.giuportal.core.data.update.UpdateStatus
 import app.giuportal.core.security.AuthResult
 import app.giuportal.core.security.BiometricGate
 import app.giuportal.core.ui.Banner
@@ -80,12 +87,14 @@ import app.giuportal.core.ui.findActivity
 import app.giuportal.core.ui.glassSwitchColors
 import app.giuportal.core.ui.glassTextFieldColors
 import app.giuportal.core.ui.hostOf
+import app.giuportal.core.ui.relativeTime
 import app.giuportal.core.ui.rememberFeedback
 import app.giuportal.core.ui.theme.GiuTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.time.Instant
 import javax.crypto.Cipher
 
 private const val MAX_URL_LENGTH = 300
@@ -128,6 +137,8 @@ fun SettingsScreen(
 ) {
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val message by viewModel.message.collectAsStateWithLifecycle()
+    val demo by viewModel.demo.collectAsStateWithLifecycle()
+    val updateStatus by viewModel.updateStatus.collectAsStateWithLifecycle()
     val context = LocalContext.current
     // Keystore lookups are IPC calls: off the main thread, and only again when the lock or sync setting changes the key.
     val keyLocation by produceState("…", settings.appLock, settings.backgroundSync) {
@@ -242,81 +253,21 @@ fun SettingsScreen(
                     )
                 }
 
-                SectionHeader("Account & security")
-                ListGroup {
-                    SettingRow(
-                        Icons.Rounded.Badge,
-                        "Nickname",
-                        value = settings.nickname.ifBlank { "Not set" },
-                        onClick = { open = Open.Nickname },
+                if (demo) {
+                    DemoSection(
+                        nickname = settings.nickname,
+                        onNickname = { open = Open.Nickname },
+                        onExit = viewModel::exitDemo,
                     )
-                    SwitchSettingRow(
-                        Icons.Rounded.Fingerprint,
-                        "App lock",
-                        settings.appLock,
-                        ::onAppLockChange,
-                        supporting = "Fingerprint, face or PIN. Key in $keyLocation.",
-                        onInfo = { open = Open.LockInfo },
+                } else {
+                    AccountSections(
+                        settings = settings,
+                        keyLocation = keyLocation,
+                        onOpen = { open = it },
+                        onAppLockChange = ::onAppLockChange,
+                        onNotifications = ::setNotifications,
+                        onReminder = ::setReminder,
                     )
-                    if (settings.appLock) {
-                        SettingRow(
-                            Icons.Rounded.Timer,
-                            "Lock again",
-                            value = GRACE_OPTIONS.firstOrNull { it.first == settings.lockGraceSeconds }?.second,
-                            onClick = { open = Open.LockGrace },
-                        )
-                    }
-                }
-
-                SectionHeader("Notifications")
-                ListGroup {
-                    SwitchSettingRow(
-                        Icons.Rounded.Notifications,
-                        "Notifications",
-                        settings.notifications,
-                        { enable -> setNotifications(enable) },
-                        onInfo = { open = Open.NotificationsInfo },
-                    )
-                    if (settings.notifications) {
-                        SettingRow(
-                            Icons.Rounded.NotificationsActive,
-                            "Alert me about",
-                            value = alertsSummary(settings.notify),
-                            onClick = { open = Open.Alerts },
-                        )
-                    }
-                    val n = settings.notify
-                    val classOn = n.classReminders && settings.notifications
-                    SwitchSettingRow(
-                        Icons.Rounded.Alarm,
-                        "Class reminders",
-                        classOn,
-                        { v -> setReminder { it.copy(classReminders = v) } },
-                        supporting = if (classOn) classReminderSummary(n) else "Before each class, none on exam days",
-                    )
-                    if (classOn) {
-                        SettingRow(
-                            Icons.Rounded.Tune,
-                            "Class reminder options",
-                            onClick = { open = Open.ClassReminders },
-                        )
-                    }
-                    val examOn = n.examReminders && settings.notifications
-                    SwitchSettingRow(
-                        Icons.Rounded.Event,
-                        "Exam reminders",
-                        examOn,
-                        { v -> setReminder { it.copy(examReminders = v) } },
-                        supporting = "With the time, hall and seat from the portal",
-                    )
-                    if (examOn) {
-                        SettingRow(
-                            Icons.Rounded.Schedule,
-                            "Remind me",
-                            value = EXAM_DAYS.firstOrNull { it.first == n.examDaysBefore }?.second,
-                            onClick = { open = Open.ExamReminders },
-                        )
-                    }
                 }
 
                 SectionHeader("Schedule & mail")
@@ -327,13 +278,15 @@ fun SettingsScreen(
                         value = if (settings.slotTimingsAuto) "From the portal" else "Custom",
                         onClick = { open = Open.SlotTimings },
                     )
-                    SwitchSettingRow(
-                        Icons.Rounded.Widgets,
-                        "Next slot widget",
-                        settings.widget,
-                        viewModel::setWidget,
-                        supporting = "Only your schedule, never grades or money. Works while the app is locked.",
-                    )
+                    if (!demo) {
+                        SwitchSettingRow(
+                            Icons.Rounded.Widgets,
+                            "Next slot widget",
+                            settings.widget,
+                            viewModel::setWidget,
+                            supporting = "Only your schedule, never grades or money. Works while the app is locked.",
+                        )
+                    }
                     SettingRow(
                         Icons.Rounded.Mail,
                         "Webmail",
@@ -342,36 +295,48 @@ fun SettingsScreen(
                     )
                 }
 
-                SectionHeader("Data & sync")
-                ListGroup {
-                    SwitchSettingRow(
-                        Icons.Rounded.Sync,
-                        "Background sync",
-                        settings.backgroundSync,
-                        ::onSyncChange,
-                        supporting = "Off by default. Signs in by itself to check for changes.",
-                        onInfo = { open = Open.SyncInfo },
-                    )
-                    if (settings.backgroundSync) {
-                        SettingRow(
-                            Icons.Rounded.Update,
-                            "Check every",
-                            value = "${settings.syncIntervalHours} h",
-                            onClick = { open = Open.SyncInterval },
+                if (!demo) {
+                    SectionHeader("Data & sync")
+                    ListGroup {
+                        SwitchSettingRow(
+                            Icons.Rounded.Sync,
+                            "Background sync",
+                            settings.backgroundSync,
+                            ::onSyncChange,
+                            supporting = "Off by default. Signs in by itself to check for changes.",
+                            onInfo = { open = Open.SyncInfo },
+                        )
+                        if (settings.backgroundSync) {
+                            SettingRow(
+                                Icons.Rounded.Update,
+                                "Check every",
+                                value = "${settings.syncIntervalHours} h",
+                                onClick = { open = Open.SyncInterval },
+                            )
+                        }
+                        SwitchSettingRow(
+                            Icons.Rounded.ErrorOutline,
+                            "Show error messages",
+                            settings.showErrors,
+                            viewModel::setShowErrors,
+                            supporting =
+                                "Off hides sync and download errors. Sign-in, lock and security warnings show.",
                         )
                     }
-                    SwitchSettingRow(
-                        Icons.Rounded.ErrorOutline,
-                        "Show error messages",
-                        settings.showErrors,
-                        viewModel::setShowErrors,
-                        supporting = "Off hides sync and download errors. Sign-in, lock and security warnings show.",
-                    )
                 }
+
+                SectionHeader("Updates")
+                UpdateRows(
+                    current = viewModel.currentVersion,
+                    prefs = settings.updates,
+                    status = updateStatus,
+                    demo = demo,
+                    onAutoCheck = viewModel::setAutoUpdateCheck,
+                    onCheckNow = viewModel::checkForUpdates,
+                )
 
                 SectionHeader("About")
                 ListGroup {
-                    SettingRow(Icons.Rounded.Info, "Version", value = versionName())
                     SettingRow(Icons.Rounded.NewReleases, "What's new", onClick = { open = Open.WhatsNew })
                     SettingRow(
                         Icons.Rounded.VerifiedUser,
@@ -382,12 +347,16 @@ fun SettingsScreen(
                 }
 
                 Spacer(Modifier.height(32.dp))
-                TonalButton(
-                    text = "Log out and wipe all data",
-                    onClick = { confirmWipe = true },
-                    color = GiuTheme.colors.danger,
-                    modifier = Modifier.fillMaxWidth(),
-                )
+                if (demo) {
+                    PrimaryButton(text = "Exit demo", onClick = viewModel::exitDemo, modifier = Modifier.fillMaxWidth())
+                } else {
+                    TonalButton(
+                        text = "Log out and wipe all data",
+                        onClick = { confirmWipe = true },
+                        color = GiuTheme.colors.danger,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
                 Spacer(Modifier.height(24.dp))
             }
         }
@@ -453,6 +422,168 @@ fun SettingsScreen(
                 )
             },
             dismissButton = { SecondaryButton(text = "Cancel", onClick = { confirmWipe = false }) },
+        )
+    }
+}
+
+/** Account & security and Notifications: what a signed-in account has (the demo shows [DemoSection] instead). */
+@Composable
+private fun AccountSections(
+    settings: AppSettings,
+    keyLocation: String,
+    onOpen: (Open) -> Unit,
+    onAppLockChange: (Boolean) -> Unit,
+    onNotifications: (Boolean) -> Unit,
+    onReminder: ((NotificationPrefs) -> NotificationPrefs) -> Unit,
+) {
+    SectionHeader("Account & security")
+    ListGroup {
+        SettingRow(
+            Icons.Rounded.Badge,
+            "Nickname",
+            value = settings.nickname.ifBlank { "Not set" },
+            onClick = { onOpen(Open.Nickname) },
+        )
+        SwitchSettingRow(
+            Icons.Rounded.Fingerprint,
+            "App lock",
+            settings.appLock,
+            onAppLockChange,
+            supporting = "Fingerprint, face or PIN. Key in $keyLocation.",
+            onInfo = { onOpen(Open.LockInfo) },
+        )
+        if (settings.appLock) {
+            SettingRow(
+                Icons.Rounded.Timer,
+                "Lock again",
+                value = GRACE_OPTIONS.firstOrNull { it.first == settings.lockGraceSeconds }?.second,
+                onClick = { onOpen(Open.LockGrace) },
+            )
+        }
+    }
+
+    SectionHeader("Notifications")
+    ListGroup {
+        SwitchSettingRow(
+            Icons.Rounded.Notifications,
+            "Notifications",
+            settings.notifications,
+            { enable -> onNotifications(enable) },
+            onInfo = { onOpen(Open.NotificationsInfo) },
+        )
+        if (settings.notifications) {
+            SettingRow(
+                Icons.Rounded.NotificationsActive,
+                "Alert me about",
+                value = alertsSummary(settings.notify),
+                onClick = { onOpen(Open.Alerts) },
+            )
+        }
+        val n = settings.notify
+        val classOn = n.classReminders && settings.notifications
+        SwitchSettingRow(
+            Icons.Rounded.Alarm,
+            "Class reminders",
+            classOn,
+            { v -> onReminder { it.copy(classReminders = v) } },
+            supporting = if (classOn) classReminderSummary(n) else "Before each class, none on exam days",
+        )
+        if (classOn) {
+            SettingRow(
+                Icons.Rounded.Tune,
+                "Class reminder options",
+                onClick = { onOpen(Open.ClassReminders) },
+            )
+        }
+        val examOn = n.examReminders && settings.notifications
+        SwitchSettingRow(
+            Icons.Rounded.Event,
+            "Exam reminders",
+            examOn,
+            { v -> onReminder { it.copy(examReminders = v) } },
+            supporting = "With the time, hall and seat from the portal",
+        )
+        if (examOn) {
+            SettingRow(
+                Icons.Rounded.Schedule,
+                "Remind me",
+                value = EXAM_DAYS.firstOrNull { it.first == n.examDaysBefore }?.second,
+                onClick = { onOpen(Open.ExamReminders) },
+            )
+        }
+    }
+}
+
+/** The demo account's own section: what it is, its nickname, and the way out. */
+@Composable
+private fun DemoSection(
+    nickname: String,
+    onNickname: () -> Unit,
+    onExit: () -> Unit,
+) {
+    SectionHeader("Demo account")
+    ListGroup {
+        SettingRow(
+            Icons.Rounded.Explore,
+            "You're exploring the demo",
+            supporting =
+                "A made-up student with invented data. Nothing is fetched or saved, and sign-in, app lock, sync and " +
+                    "alerts are off. Changes you make here are dropped when you leave.",
+        )
+        SettingRow(Icons.Rounded.Badge, "Nickname", value = nickname.ifBlank { "Not set" }, onClick = onNickname)
+        SettingRow(Icons.AutoMirrored.Rounded.Logout, "Exit demo", supporting = "Back to sign-in", onClick = onExit)
+    }
+}
+
+/** Settings, Updates: this version, the daily check, and "Check now" with its result. */
+@Composable
+private fun UpdateRows(
+    current: String,
+    prefs: UpdatePrefs,
+    status: UpdateStatus,
+    demo: Boolean,
+    onAutoCheck: (Boolean) -> Unit,
+    onCheckNow: () -> Unit,
+) {
+    val lastChecked =
+        prefs.lastChecked
+            .takeIf { it > 0 }
+            ?.let { "Last checked ${relativeTime(Instant.ofEpochMilli(it))}." }
+            ?: "Not checked yet."
+    val known = prefs.available?.takeIf { AppVersion.isNewer(it.version, current) }
+    val result =
+        if (status.checking) {
+            "Checking…"
+        } else {
+            when (val r = status.lastResult) {
+                CheckResult.UpToDate -> "You're up to date."
+                is CheckResult.Available -> "Version ${r.release.version} is available."
+                is CheckResult.Failed -> r.message
+                null -> known?.let { "Version ${it.version} is available." }
+            }
+        }
+    ListGroup {
+        SettingRow(Icons.Rounded.Info, "Current version", value = current)
+        SwitchSettingRow(
+            Icons.Rounded.Update,
+            "Check for updates automatically",
+            prefs.autoCheck,
+            onAutoCheck,
+            supporting = "Once a day, from GitHub. Sends nothing about you.",
+        )
+        SettingRow(
+            Icons.Rounded.SystemUpdate,
+            "Check now",
+            supporting =
+                if (demo) {
+                    "Off in the demo, which works offline."
+                } else {
+                    listOfNotNull(
+                        result,
+                        lastChecked,
+                    ).joinToString(" ")
+                },
+            onClick = if (demo || status.checking) null else onCheckNow,
         )
     }
 }
@@ -596,7 +727,9 @@ private fun SettingsSheets(
                 "Unofficial app",
                 "GIU Portal is an independent, unofficial app. It is not affiliated with, endorsed by, or sponsored " +
                     "by the German International University. It talks only to portal.giu-uni.de and " +
-                    "cms.giu-uni.de. No analytics, no crash reporting, no remote updates.",
+                    "cms.giu-uni.de, and to GitHub to check for and download new versions of itself (nothing about " +
+                    "you is sent). No analytics, no crash reporting, no remote code: an update is a whole new app " +
+                    "that Android installs only after you confirm, and only if it is signed by the same developer.",
                 onClose,
             )
         }
@@ -781,14 +914,5 @@ private fun WebmailField(
             enabled = changed && valid,
             modifier = Modifier.fillMaxWidth(),
         )
-    }
-}
-
-@Composable
-private fun versionName(): String {
-    val context = LocalContext.current
-    return remember {
-        runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull()
-            ?: "Unknown"
     }
 }

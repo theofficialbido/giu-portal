@@ -10,6 +10,8 @@ import app.giuportal.core.data.session.Session
 import app.giuportal.core.data.settings.AppSettings
 import app.giuportal.core.data.settings.EncryptedJsonSerializer
 import app.giuportal.core.data.sync.WidgetRefresher
+import app.giuportal.core.data.update.UpdateClient
+import app.giuportal.core.data.update.UpdateConfig
 import app.giuportal.core.data.wipe.WipeHook
 import app.giuportal.core.security.KeyAliases
 import app.giuportal.core.security.KeystoreKeys
@@ -17,7 +19,11 @@ import app.giuportal.core.security.VaultStore
 import app.giuportal.network.GiuHttpClient
 import app.giuportal.network.HostPolicy
 import app.giuportal.network.InMemoryCookieJar
+import app.giuportal.network.NetworkConfig
 import app.giuportal.network.PageFetcher
+import app.giuportal.network.UpdateFetcher
+import app.giuportal.network.UpdateHttpClient
+import app.giuportal.network.UpdateNetworkConfig
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -50,10 +56,21 @@ object DataModule {
     fun okHttpClient(
         session: Session,
         cookieJar: InMemoryCookieJar,
-    ): OkHttpClient = GiuHttpClient.create(credentials = session, cookieJar = cookieJar)
+    ): OkHttpClient =
+        GiuHttpClient.create(
+            credentials = session,
+            cookieJar = cookieJar,
+            // The demo account never contacts GIU: every request is refused while it is open.
+            config = NetworkConfig(offline = { session.demo.value }),
+        )
 
     @Provides @Singleton
     fun pageFetcher(client: OkHttpClient) = PageFetcher(client)
+
+    /** The updater's own client and allowlist (GitHub only); it shares nothing with the portal client above. */
+    @Provides @Singleton @UpdateClient
+    fun updateFetcher(config: UpdateConfig): UpdateFetcher =
+        UpdateFetcher(UpdateHttpClient.create(UpdateNetworkConfig(userAgent = config.userAgent)))
 
     @Provides @Singleton
     fun settingsStore(

@@ -3,11 +3,19 @@ package app.giuportal.core.data.settings
 import androidx.datastore.core.CorruptionException
 import androidx.datastore.core.DataStore
 import androidx.datastore.core.Serializer
+import app.giuportal.core.data.update.ReleaseInfo
 import app.giuportal.core.security.AesGcm
 import app.giuportal.model.SlotTimings
 import app.giuportal.model.theme.Themes
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
@@ -69,6 +77,22 @@ data class AppSettings(
     /** Portal notification ids hidden from the list here (local only; nothing is deleted on the portal). */
     val hiddenNotifications: List<String> = emptyList(),
     val notify: NotificationPrefs = NotificationPrefs(),
+    val updates: UpdatePrefs = UpdatePrefs(),
+)
+
+/** Settings, Updates: checks for new releases on GitHub (see [app.giuportal.core.data.update.UpdateRepository]). */
+@Serializable
+data class UpdatePrefs(
+    /** At most once a day, in the background, when there is a connection. */
+    val autoCheck: Boolean = true,
+    /** When the last check finished (successfully), epoch millis; 0 = never. */
+    val lastChecked: Long = 0,
+    /** The newest release found by the last check, if it was newer than this app. */
+    val available: ReleaseInfo? = null,
+    /** "Skip this version": no prompt or notification for it (a later version still shows). */
+    val skippedVersion: String = "",
+    /** The version a notification was last posted for, so each version notifies once. */
+    val notifiedVersion: String = "",
 )
 
 /**
@@ -135,13 +159,38 @@ class SettingsRepository
     constructor(
         private val store: DataStore<AppSettings>,
     ) {
+        /**
+         * While the demo account is open, the settings in use: a copy in memory that the demo may change freely. It
+         * never reaches the file, so leaving the demo (or the process dying) leaves the real settings as they were.
+         */
+        private val demo = MutableStateFlow<AppSettings?>(null)
+        private val demoLock = Mutex()
+
+        @OptIn(ExperimentalCoroutinesApi::class)
         val settings: Flow<AppSettings> =
-            store.data.map { s ->
-                val timings = s.slotTimings.capped()
-                if (timings === s.slotTimings) s else s.copy(slotTimings = timings)
-            }
+            demo
+                .flatMapLatest { overlay -> overlay?.let { flowOf(it) } ?: store.data }
+                .map { s ->
+                    val timings = s.slotTimings.capped()
+                    if (timings === s.slotTimings) s else s.copy(slotTimings = timings)
+                }
 
         suspend fun update(transform: (AppSettings) -> AppSettings) {
-            store.updateData(transform)
+            val inDemo =
+                demoLock.withLock {
+                    val overlay = demo.value ?: return@withLock false
+                    val next = transform(overlay)
+                    demo.value = next
+                    // Update preferences belong to the app, not the account: they are saved even from the demo.
+                    if (next.updates != overlay.updates) store.updateData { it.copy(updates = next.updates) }
+                    true
+                }
+            if (!inDemo) store.updateData(transform)
         }
+
+        /** The demo starts from the current settings (theme and all) with [adjust] applied, all in memory. */
+        suspend fun beginDemo(adjust: (AppSettings) -> AppSettings) =
+            demoLock.withLock { demo.value = adjust(store.data.first()) }
+
+        suspend fun endDemo() = demoLock.withLock { demo.value = null }
     }

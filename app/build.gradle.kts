@@ -16,6 +16,17 @@ val releaseSigning =
         .associateWith { signingValue(it) }
         .takeIf { values -> values.values.all { it != null } }
 
+val updateRepo: String =
+    providers
+        .gradleProperty("updateRepo")
+        .orElse("theofficialbido/giu-portal")
+        .get()
+        .also {
+            require(
+                Regex("""[A-Za-z0-9-]{1,39}/[A-Za-z0-9._-]{1,100}""").matches(it),
+            ) { "updateRepo must be owner/repo" }
+        }
+
 android {
     namespace = "app.giuportal"
     compileSdk = 37
@@ -24,9 +35,11 @@ android {
         applicationId = "app.giuportal"
         minSdk = 29
         targetSdk = 37
-        versionCode = 100
-        versionName = "1.0.0"
+        versionCode = 110
+        versionName = "1.1.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        // Where the in-app updater looks for releases (GitHub owner/repo). A fork sets -PupdateRepo=you/your-fork.
+        buildConfigField("String", "UPDATE_REPO", "\"$updateRepo\"")
     }
 
     signingConfigs {

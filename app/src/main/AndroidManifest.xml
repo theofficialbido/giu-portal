@@ -6,6 +6,11 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.USE_BIOMETRIC" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!--
+      Updates from GitHub Releases: lets the app hand a downloaded, signature-checked APK to Android's installer, which
+      still asks the user to confirm. Android also asks the user to allow it once ("Install unknown apps").
+    -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
     <!--
       WorkManager merges in ACCESS_NETWORK_STATE, WAKE_LOCK and RECEIVE_BOOT_COMPLETED (all "normal", install-time);
