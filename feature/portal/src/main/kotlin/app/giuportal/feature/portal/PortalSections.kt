@@ -119,8 +119,7 @@ internal fun ExamsView(
                 compareBy<Exam, LocalDate?>(nullsLast()) { it.date }
                     .thenBy(nullsLast()) { it.start }
                     .thenBy { it.courseCode },
-            )
-            .partition { it.date?.isBefore(today) == true }
+            ).partition { it.date?.isBefore(today) == true }
     var showPast by rememberSaveable { mutableStateOf(false) }
     SectionList(chrome) {
         items(upcoming.size, key = { "up-$it" }) { i ->

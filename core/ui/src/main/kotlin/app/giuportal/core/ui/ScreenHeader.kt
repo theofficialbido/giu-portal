@@ -54,7 +54,9 @@ fun ScreenHeader(
         subtitle = subtitle,
         modifier = modifier,
         leading = {
-            if (openMenu != null) GlassIconButton(Icons.Rounded.Menu, contentDescription = "Open menu", onClick = openMenu)
+            if (openMenu != null) {
+                GlassIconButton(Icons.Rounded.Menu, contentDescription = "Open menu", onClick = openMenu)
+            }
         },
         actions = actions,
     )
@@ -71,7 +73,13 @@ fun DetailTopBar(
         title = title,
         subtitle = null,
         modifier = Modifier.statusBarsPadding(),
-        leading = { GlassIconButton(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back", onClick = onBack) },
+        leading = {
+            GlassIconButton(
+                Icons.AutoMirrored.Rounded.ArrowBack,
+                contentDescription = "Back",
+                onClick = onBack,
+            )
+        },
         actions = actions,
     )
 }

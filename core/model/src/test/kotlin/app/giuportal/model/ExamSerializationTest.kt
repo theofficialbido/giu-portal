@@ -22,6 +22,8 @@ class ExamSerializationTest {
     @Test
     fun `raw text fields round-trip`() {
         val exam = Exam("PHYS101", "Physics I", "Final", null, null, null, "", "", "Week 15 (TBA)", "Morning")
-        assertThat(Json.decodeFromString(Exam.serializer(), Json.encodeToString(Exam.serializer(), exam))).isEqualTo(exam)
+        assertThat(
+            Json.decodeFromString(Exam.serializer(), Json.encodeToString(Exam.serializer(), exam)),
+        ).isEqualTo(exam)
     }
 }

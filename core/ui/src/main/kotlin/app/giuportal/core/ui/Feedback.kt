@@ -167,7 +167,11 @@ private fun FeedbackCard(
                 message.onAction.invoke()
                 onDismiss()
             }) {
-                Text(message.actionLabel, style = MaterialTheme.typography.labelLarge, color = GiuTheme.colors.signalText)
+                Text(
+                    message.actionLabel,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = GiuTheme.colors.signalText,
+                )
             }
         }
     }

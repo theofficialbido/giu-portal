@@ -80,12 +80,24 @@ private fun SamplesDark() = Samples(dark = true)
 @Composable
 private fun EmptyLight() =
     PreviewFrame(false) {
-        EmptyState(Icons.Outlined.EventBusy, "No exams yet", "Exams appear here once published.", actionLabel = "Refresh now", onAction = {})
+        EmptyState(
+            Icons.Outlined.EventBusy,
+            "No exams yet",
+            "Exams appear here once published.",
+            actionLabel = "Refresh now",
+            onAction = {},
+        )
     }
 
 @Preview(name = "Empty dark", uiMode = Configuration.UI_MODE_NIGHT_YES, showBackground = true)
 @Composable
 private fun EmptyDark() =
     PreviewFrame(true) {
-        EmptyState(Icons.Outlined.EventBusy, "No exams yet", "Exams appear here once published.", actionLabel = "Refresh now", onAction = {})
+        EmptyState(
+            Icons.Outlined.EventBusy,
+            "No exams yet",
+            "Exams appear here once published.",
+            actionLabel = "Refresh now",
+            onAction = {},
+        )
     }

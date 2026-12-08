@@ -155,7 +155,12 @@ fun LockScreen(
                 Modifier.size(64.dp).background(MaterialTheme.colorScheme.primary, CircleShape),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(Icons.Outlined.Lock, null, tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(32.dp))
+                Icon(
+                    Icons.Outlined.Lock,
+                    null,
+                    tint = MaterialTheme.colorScheme.onPrimary,
+                    modifier = Modifier.size(32.dp),
+                )
             }
             Text("GIU Portal is locked", style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center)
             val signInAgain: () -> Unit = {

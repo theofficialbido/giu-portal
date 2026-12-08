@@ -434,7 +434,11 @@ private fun UpcomingSlotCard(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         StatusPill(
-                            if (running) "Ends ${untilLabel(now, time.end)}" else "Starts ${untilLabel(now, time.start)}",
+                            if (running) {
+                                "Ends ${untilLabel(now, time.end)}"
+                            } else {
+                                "Starts ${untilLabel(now, time.start)}"
+                            },
                             if (running || soon) Tone.Signal else Tone.Neutral,
                         )
                         Text(
@@ -467,7 +471,11 @@ private fun UpcomingSlotCard(
                             color = GiuTheme.colors.inkMuted,
                         )
                         Text(
-                            if (ui.hasSchedule) "No more classes today" else "Your timetable appears after the first sync",
+                            if (ui.hasSchedule) {
+                                "No more classes today"
+                            } else {
+                                "Your timetable appears after the first sync"
+                            },
                             style = MaterialTheme.typography.titleMedium,
                         )
                     }
@@ -607,8 +615,18 @@ private fun NoticeRow(
             .clickable(role = Role.Button, onClick = onClick),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.width(3.dp).fillMaxHeight().clip(CircleShape).background(accent))
-        IconCircle(icon, Modifier.padding(horizontal = 12.dp, vertical = 8.dp), tint = if (urgent) accent else GiuTheme.colors.signalText)
+        Box(
+            Modifier
+                .width(3.dp)
+                .fillMaxHeight()
+                .clip(CircleShape)
+                .background(accent),
+        )
+        IconCircle(
+            icon,
+            Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+            tint = if (urgent) accent else GiuTheme.colors.signalText,
+        )
         Column(Modifier.weight(1f).padding(vertical = 8.dp)) {
             Text(title, style = MaterialTheme.typography.titleSmall, maxLines = 2)
             if (subtitle != null) {

@@ -76,7 +76,11 @@ private fun BlurBehindWindow() {
 /** Sheet and dialog tint: lighter where the app behind is frosted, denser where it can't be. */
 @Composable
 private fun overlayFill() =
-    if (GlassBlurSupported) GiuTheme.colors.glassChrome.copy(alpha = OVERLAY_BLURRED) else GiuTheme.colors.glassChromeSolid
+    if (GlassBlurSupported) {
+        GiuTheme.colors.glassChrome.copy(alpha = OVERLAY_BLURRED)
+    } else {
+        GiuTheme.colors.glassChromeSolid
+    }
 
 private const val OVERLAY_BLURRED = 0.86f
 
