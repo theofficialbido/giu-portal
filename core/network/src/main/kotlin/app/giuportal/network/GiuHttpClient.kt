@@ -15,6 +15,11 @@ class NetworkConfig(
     val channelBinding: Boolean = true,
     val minRequestIntervalMillis: Long = 750,
     val userAgent: String = "GIU-Portal (unofficial)",
+    /**
+     * True while nothing may be fetched (the demo account): every request fails with [BlockedRequestException] before
+     * a socket is opened, so invented data is never mixed with, or sent to, the real portal.
+     */
+    val offline: () -> Boolean = { false },
 )
 
 object GiuHttpClient {
@@ -24,8 +29,8 @@ object GiuHttpClient {
     private const val MAX_IDLE_CONNECTIONS = 5
     private const val KEEP_ALIVE_S = 60L
 
-    /** TLS 1.2+ with OkHttp's modern cipher suites. Nothing older, no cleartext spec. */
-    private val TLS =
+    /** TLS 1.2+ with OkHttp's modern cipher suites. Nothing older, no cleartext spec. Shared with [UpdateHttpClient]. */
+    internal val TLS =
         ConnectionSpec
             .Builder(ConnectionSpec.MODERN_TLS)
             .tlsVersions(TlsVersion.TLS_1_3, TlsVersion.TLS_1_2)
@@ -54,6 +59,7 @@ object GiuHttpClient {
             .cookieJar(cookieJar)
             .authenticator(NtlmAuthenticator(credentials, config.policy, config.channelBinding))
             .apply { config.pinning?.let { certificatePinner(it.pinner()) } }
+            .addInterceptor(OfflineInterceptor(config.offline))
             .addInterceptor(HostAllowlistInterceptor(config.policy))
             .addInterceptor(SafeRedirectInterceptor(config.policy))
             .addInterceptor(RateLimitInterceptor(config.minRequestIntervalMillis))

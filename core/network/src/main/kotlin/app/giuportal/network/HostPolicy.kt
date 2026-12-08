@@ -8,6 +8,19 @@ object GiuHosts {
     const val CMS = "cms.giu-uni.de"
 }
 
+/**
+ * Where update checks and release downloads go. Only the updater's client ([UpdateHttpClient]) may reach them; the
+ * portal client never does, and the updater never reaches GIU.
+ */
+object GitHubHosts {
+    const val API = "api.github.com"
+    const val WEB = "github.com"
+    const val OBJECTS = "objects.githubusercontent.com"
+    const val RELEASE_ASSETS = "release-assets.githubusercontent.com"
+
+    val ALL = setOf(API, WEB, OBJECTS, RELEASE_ASSETS)
+}
+
 data class AllowedHost(
     val host: String,
     val port: Int = 443,
@@ -32,6 +45,9 @@ class HostPolicy(
 
     companion object {
         val Giu = HostPolicy(setOf(AllowedHost(GiuHosts.PORTAL), AllowedHost(GiuHosts.CMS)))
+
+        /** The app updater's own, separate allowlist: GitHub's API and where release downloads redirect to. */
+        val GitHubReleases = HostPolicy(GitHubHosts.ALL.map { AllowedHost(it) }.toSet())
     }
 }
 

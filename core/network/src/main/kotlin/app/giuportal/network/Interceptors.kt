@@ -18,6 +18,16 @@ class HostAllowlistInterceptor(
     }
 }
 
+/** Refuses every request while [offline] says so (the demo account), before anything reaches the network. */
+class OfflineInterceptor(
+    private val offline: () -> Boolean,
+) : Interceptor {
+    override fun intercept(chain: Interceptor.Chain): Response {
+        if (offline()) throw BlockedRequestException("Offline: the demo account never contacts GIU")
+        return chain.proceed(chain.request())
+    }
+}
+
 /**
  * OkHttp's own redirect following is off. This follows same-policy redirects only: a redirect to another host, to
  * plain HTTP, or to a URL with embedded credentials fails with [BlockedRequestException] and is never requested. The

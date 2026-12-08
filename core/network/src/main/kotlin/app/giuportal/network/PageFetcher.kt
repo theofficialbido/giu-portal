@@ -103,45 +103,53 @@ class PageFetcher(
             }
         }
 
-    /**
-     * Runs [request] on the IO dispatcher and hands the response (headers and body) to [block]. Cancelling the
-     * coroutine can't interrupt a blocking socket read, so it cancels the OkHttp call, which closes the socket: a
-     * cancelled sync stops at once instead of running on to the call timeout. Not `enqueue`: OkHttp rethrows a
-     * non-IOException from the chain on its own thread, which would crash the app instead of reaching the caller.
-     */
     private suspend fun <T> call(
         request: Request,
         block: (Response) -> T,
-    ): T =
-        withContext(Dispatchers.IO) {
-            val call = client.newCall(request)
-            val canceller =
-                launch(start = CoroutineStart.UNDISPATCHED) {
-                    try {
-                        awaitCancellation()
-                    } finally {
-                        call.cancel()
-                    }
-                }
-            try {
-                call.execute().use(block)
-            } catch (e: IOException) {
-                // The socket closed under the read because we cancelled: report the cancellation, not a network error
-                // (an exception other than CancellationException would fail the caller's parent scope).
-                ensureActive()
-                throw e
-            } finally {
-                // This cancels the call too, which is harmless once its response is closed.
-                canceller.cancel()
-            }
-        }
+    ): T = client.executeCancellable(request, block)
 
-    private fun readBounded(response: Response): String {
-        val source = response.body.source()
-        if (source.request(maxPageBytes + 1)) throw ResponseTooLargeException(maxPageBytes)
-        val charset = response.body.contentType()?.charset() ?: Charset.forName("UTF-8")
-        return source.buffer.readString(charset)
+    private fun readBounded(response: Response): String = response.readBoundedText(maxPageBytes)
+}
+
+/**
+ * Runs [request] on the IO dispatcher and hands the response (headers and body) to [block]. Cancelling the
+ * coroutine can't interrupt a blocking socket read, so it cancels the OkHttp call, which closes the socket: a
+ * cancelled sync stops at once instead of running on to the call timeout. Not `enqueue`: OkHttp rethrows a
+ * non-IOException from the chain on its own thread, which would crash the app instead of reaching the caller.
+ */
+internal suspend fun <T> OkHttpClient.executeCancellable(
+    request: Request,
+    block: (Response) -> T,
+): T =
+    withContext(Dispatchers.IO) {
+        val call = newCall(request)
+        val canceller =
+            launch(start = CoroutineStart.UNDISPATCHED) {
+                try {
+                    awaitCancellation()
+                } finally {
+                    call.cancel()
+                }
+            }
+        try {
+            call.execute().use(block)
+        } catch (e: IOException) {
+            // The socket closed under the read because we cancelled: report the cancellation, not a network error
+            // (an exception other than CancellationException would fail the caller's parent scope).
+            ensureActive()
+            throw e
+        } finally {
+            // This cancels the call too, which is harmless once its response is closed.
+            canceller.cancel()
+        }
     }
+
+/** The body as text, refusing it once it is longer than [maxBytes]. */
+internal fun Response.readBoundedText(maxBytes: Long): String {
+    val source = body.source()
+    if (source.request(maxBytes + 1)) throw ResponseTooLargeException(maxBytes)
+    val charset = body.contentType()?.charset() ?: Charset.forName("UTF-8")
+    return source.buffer.readString(charset)
 }
 
 private const val MAX_PAGE_BYTES = 4L * 1024 * 1024
