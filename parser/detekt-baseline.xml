@@ -1,0 +1,12 @@
+<?xml version="1.0" ?>
+<SmellBaseline>
+  <ManuallySuppressedIssues/>
+  <CurrentIssues>
+    <ID>CyclomaticComplexMethod:PortalParsers.kt$ExamsParser$private fun exam( t: HtmlTable, cols: Columns, row: List&lt;Element&gt;, strict: Boolean, ): Exam?</ID>
+    <ID>MagicNumber:HtmlTables.kt$PortalDates$12</ID>
+    <ID>MagicNumber:HtmlTables.kt$PortalDates$2000</ID>
+    <ID>MagicNumber:HtmlTables.kt$PortalDates$23</ID>
+    <ID>MagicNumber:HtmlTables.kt$PortalDates$59</ID>
+    <ID>TooManyFunctions:PortalParsers.kt$ScheduleParser</ID>
+  </CurrentIssues>
+</SmellBaseline>

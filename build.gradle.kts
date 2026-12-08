@@ -18,6 +18,8 @@ subprojects {
     extensions.configure<io.gitlab.arturbosch.detekt.extensions.DetektExtension> {
         buildUponDefaultConfig = true
         config.setFrom(rootProject.file("config/detekt/detekt.yml"))
+        // Findings that predate the public release; new code must stay clean.
+        baseline = file("detekt-baseline.xml")
         parallel = true
     }
     // detekt 1.23 embeds the Kotlin 2.0 compiler. Without this, Gradle would align it to the project's Kotlin version
