@@ -2,7 +2,7 @@
 
 **Your German International University timetable, grades, attendance and course files in one fast, private Android app.**
 
-![Platform](https://img.shields.io/badge/platform-Android-3DDC84) ![Min Android](https://img.shields.io/badge/Android-10%2B-blue) ![Version](https://img.shields.io/badge/version-1.1.0-orange) ![Privacy](https://img.shields.io/badge/servers-none-success)
+![Platform](https://img.shields.io/badge/platform-Android-3DDC84) ![Min Android](https://img.shields.io/badge/Android-10%2B-blue) ![Version](https://img.shields.io/badge/version-1.1.1-orange) ![Privacy](https://img.shields.io/badge/servers-none-success)
 
 > **Disclaimer:** GIU Portal is an independent, unofficial app. It is not affiliated with, endorsed by, or sponsored by the German International University.
 

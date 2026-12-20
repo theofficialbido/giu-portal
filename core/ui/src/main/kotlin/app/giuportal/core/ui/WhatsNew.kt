@@ -9,8 +9,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Explore
-import androidx.compose.material.icons.outlined.SystemUpdate
+import androidx.compose.material.icons.outlined.Quiz
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -27,7 +26,7 @@ import app.giuportal.core.ui.theme.GiuTheme
  * [ITEMS] when a release adds something the user should know about; leave it alone for fixes.
  */
 object WhatsNew {
-    const val VERSION = 3
+    const val VERSION = 4
 
     class Item(
         val icon: ImageVector,
@@ -38,15 +37,10 @@ object WhatsNew {
     val ITEMS =
         listOf(
             Item(
-                Icons.Outlined.SystemUpdate,
-                "Updates inside the app",
-                "GIU Portal checks GitHub for a new version once a day and offers it with its release notes. Before " +
-                    "Android installs it, the app checks it is signed by the same developer. Settings, Updates.",
-            ),
-            Item(
-                Icons.Outlined.Explore,
-                "A demo to look around",
-                "\"Explore the demo\" on the sign-in screen opens the app with a made-up student's data, offline.",
+                Icons.Outlined.Quiz,
+                "Midterm results moved to Exams",
+                "They now sit in the Exams tab, one row per course with its percentage, instead of under every " +
+                    "course in Grades.",
             ),
         )
 }

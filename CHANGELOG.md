@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.1.1
 
 - Midterm results have moved to the Exams tab, as one row per course with its percentage. The portal shows its
   "Mid-Term Results" table on every course's grade page, so each course in Grades used to list every midterm.
