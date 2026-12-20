@@ -236,6 +236,31 @@ class PortalParsersTest {
     }
 
     @Test
+    fun `midterm results are read apart from the course's grades`() {
+        val html =
+            "<html><body>" +
+                "<table><tr><td><b>Quiz/Assignment</b></td><td><b>Element Name</b></td><td><b>Grade</b></td></tr>" +
+                "<tr><td>Quiz</td><td>Quiz 1</td><td>8.5 / 10</td></tr></table>" +
+                "<h4>Mid-Term Results</h4>" +
+                "<table id=\"ContentPlaceHolder1_midDg\"><tr><td><b>Course</b></td><td><b>Percentage</b></td></tr>" +
+                "<tr><td>GIU-Cairo.Informatics and Computer Science 1st - CSEN103 Digital Logic Design</td>" +
+                "<td>82.5</td></tr>" +
+                "<tr><td>MATH109 Mathematics I</td><td>67,25 %</td></tr>" +
+                "<tr><td>PHYS101 Physics</td><td>Absent</td></tr></table>" +
+                "</body></html>"
+        val page = GradesParser.parse(html, base)
+        assertThat(page.items.map { it.name }).containsExactly("Quiz · Quiz 1")
+        assertThat(page.midterms!!.map { Triple(it.courseCode, it.courseName, it.percentage) })
+            .containsExactly(
+                Triple("CSEN103", "Digital Logic Design", "82.5"),
+                Triple("MATH109", "Mathematics I", "67.25"),
+                Triple("PHYS101", "Physics", "Absent"),
+            ).inOrder()
+        // A page without the table says nothing about midterms (null), so the cached results are kept.
+        assertThat(GradesParser.parse(fixture("grades"), base).midterms).isNull()
+    }
+
+    @Test
     fun `attendance`() {
         val page = AttendanceParser.parse(fixture("attendance"), base)
         assertThat(page.warningLevel).isEqualTo("First warning")

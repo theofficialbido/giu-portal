@@ -54,6 +54,15 @@ data class GradeItem(
     val outOf: String,
 )
 
+/** One row of the grades page's "Mid-Term Results" table, which lists every course whatever course is picked. */
+@Serializable
+data class MidtermResult(
+    val courseCode: String,
+    val courseName: String,
+    /** The number without its "%" ("82.5"), or the portal's text when it isn't a number ("Absent"). */
+    val percentage: String,
+)
+
 @Serializable
 data class CourseAttendance(
     val courseCode: String,

@@ -88,6 +88,7 @@ class DemoMode
             cache.putInto(database, key(PortalSection.SCHEDULE), portal.scheduleSerializer, data.schedule)
             cache.putInto(database, key(PortalSection.EXAMS), portal.examsSerializer, data.exams)
             cache.putInto(database, key(PortalSection.GRADES), portal.gradesSerializer, data.grades)
+            cache.putInto(database, PortalRepository.Keys.MIDTERMS, portal.midtermsSerializer, data.midterms)
             cache.putInto(database, key(PortalSection.ATTENDANCE), portal.attendanceSerializer, data.attendance)
             cache.putInto(database, key(PortalSection.TRANSCRIPT), Transcript.serializer(), data.transcript)
             cache.putInto(database, key(PortalSection.FINANCIALS), Financials.serializer(), data.financials)

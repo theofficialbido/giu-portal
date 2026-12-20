@@ -156,6 +156,13 @@ class SyncEngine
                 SyncStatus(false, Instant.now(), (previous.errors - attempted) + errors, rejected)
             }
 
+        /** Exam seats, then the midterm results the Exams tab shows with them. */
+        private suspend fun syncExams(): List<ChangeEvent> {
+            val exams = portal.syncExams().let { ChangeDetector.exams(it.old, it.new) }
+            val midterms = portal.syncMidterms()?.let { ChangeDetector.midterms(it.old, it.new) }.orEmpty()
+            return exams + midterms
+        }
+
         private suspend fun syncOne(target: SyncTarget): List<ChangeEvent> =
             when (target) {
                 SyncTarget.CMS -> {
@@ -167,7 +174,7 @@ class SyncEngine
                 }
 
                 SyncTarget.EXAMS -> {
-                    portal.syncExams().let { ChangeDetector.exams(it.old, it.new) }
+                    syncExams()
                 }
 
                 SyncTarget.ATTENDANCE -> {

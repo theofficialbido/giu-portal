@@ -57,6 +57,7 @@ import app.giuportal.core.ui.theme.tabular
 import app.giuportal.model.Exam
 import app.giuportal.model.FinancialItem
 import app.giuportal.model.Gpa
+import app.giuportal.model.MidtermResult
 import app.giuportal.model.PortalNotification
 import app.giuportal.model.PortalSection
 import kotlinx.coroutines.launch
@@ -110,7 +111,13 @@ internal fun ExamsView(
             .value
             ?.value
             .orEmpty()
-    if (exams.isEmpty()) return SectionEmpty(chrome)
+    val midterms =
+        vm.midterms
+            .collectAsStateWithLifecycle()
+            .value
+            ?.value
+            .orEmpty()
+    if (exams.isEmpty() && midterms.isEmpty()) return SectionEmpty(chrome)
     val today = LocalDate.now()
     val (past, upcoming) =
         exams
@@ -124,6 +131,9 @@ internal fun ExamsView(
     SectionList(chrome) {
         items(upcoming.size, key = { "up-$it" }) { i ->
             ExamCard(upcoming[i], today, past = false)
+        }
+        if (midterms.isNotEmpty()) {
+            item(key = "midterms") { MidtermResults(midterms) }
         }
         if (past.isNotEmpty()) {
             item(key = "past-header") {
@@ -183,6 +193,32 @@ private fun ExamCard(
         }
     }
 }
+
+/** The portal's "Mid-Term Results": one row per course with its percentage, apart from the coursework grades. */
+@Composable
+private fun MidtermResults(midterms: List<MidtermResult>) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        OverlineLabel("Midterm results")
+        ListGroup {
+            midterms.forEach { m ->
+                ListRow(
+                    headline = title(m.courseCode, m.courseName),
+                    trailing = {
+                        Text(
+                            percentText(m.percentage),
+                            style = MaterialTheme.typography.titleMedium.tabular(),
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                    },
+                )
+            }
+        }
+    }
+}
+
+/** "82.5" → "82.5%"; text that isn't a number ("Absent") is shown as is. */
+private fun percentText(value: String): String =
+    if (value.replace(',', '.').toDoubleOrNull() != null) "$value%" else value
 
 /** "Today", "Tomorrow", "In 12 days". */
 private fun countdown(days: Long) =

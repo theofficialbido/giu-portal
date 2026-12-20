@@ -7,6 +7,7 @@ import app.giuportal.model.CourseGrades
 import app.giuportal.model.Exam
 import app.giuportal.model.FinancialItem
 import app.giuportal.model.Financials
+import app.giuportal.model.MidtermResult
 import app.giuportal.model.PortalNotification
 
 /** Something worth a notification. Carries names only, never a grade value or an amount. */
@@ -56,6 +57,20 @@ object ChangeDetector {
             val items = course.items.map { it.name to it.score }.toSet()
             if ((items - before[key].orEmpty()).isNotEmpty()) ChangeEvent.NewGrade(key) else null
         }
+    }
+
+    /** A midterm result that is new or changed reads as a new grade in that course. */
+    fun midterms(
+        old: List<MidtermResult>?,
+        new: List<MidtermResult>,
+    ): List<ChangeEvent> {
+        if (old == null) return emptyList()
+        val before = old.map { label(it.courseCode, it.courseName) to it.percentage }.toSet()
+        return new
+            .map { label(it.courseCode, it.courseName) to it.percentage }
+            .filter { it !in before }
+            .map { ChangeEvent.NewGrade(it.first) }
+            .distinct()
     }
 
     fun exams(

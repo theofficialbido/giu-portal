@@ -9,6 +9,7 @@ import app.giuportal.model.Exam
 import app.giuportal.model.FinancialItem
 import app.giuportal.model.Financials
 import app.giuportal.model.GradeItem
+import app.giuportal.model.MidtermResult
 import app.giuportal.model.PortalNotification
 import com.google.common.truth.Truth.assertThat
 import org.junit.Test
@@ -21,6 +22,20 @@ class ChangeDetectorTest {
     fun `first sync never notifies`() {
         assertThat(ChangeDetector.grades(null, grades(GradeItem("Quiz 1", "8", "10")))).isEmpty()
         assertThat(ChangeDetector.cms(null, CmsHome("", emptyList(), mapOf("X" to 3)))).isEmpty()
+    }
+
+    @Test
+    fun `a new or changed midterm result notifies for that course only`() {
+        val old = listOf(MidtermResult("CSEN103", "Logic", "80"), MidtermResult("MATH109", "Maths", "Absent"))
+        val new =
+            listOf(
+                MidtermResult("CSEN103", "Logic", "80"),
+                MidtermResult("MATH109", "Maths", "71"),
+                MidtermResult("PHYS101", "Physics", "64.5"),
+            )
+        assertThat(ChangeDetector.midterms(null, new)).isEmpty()
+        assertThat(ChangeDetector.midterms(old, new))
+            .containsExactly(ChangeEvent.NewGrade("MATH109 Maths"), ChangeEvent.NewGrade("PHYS101 Physics"))
     }
 
     @Test

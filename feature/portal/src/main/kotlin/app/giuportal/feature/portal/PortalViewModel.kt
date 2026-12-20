@@ -15,6 +15,7 @@ import app.giuportal.model.EvaluationTarget
 import app.giuportal.model.Exam
 import app.giuportal.model.Financials
 import app.giuportal.model.LocalMarks
+import app.giuportal.model.MidtermResult
 import app.giuportal.model.PortalNotification
 import app.giuportal.model.PortalSection
 import app.giuportal.model.SlotTimings
@@ -50,6 +51,7 @@ class PortalViewModel
         /** Slot times as the portal lists them (kept in settings by the sync; never edited by hand). */
         val timings: StateFlow<SlotTimings> = settings.settings.map { it.slotTimings }.state(SlotTimings.Default)
         val exams: StateFlow<Cached<List<Exam>>?> = portal.exams().state(null)
+        val midterms: StateFlow<Cached<List<MidtermResult>>?> = portal.midterms().state(null)
         val grades: StateFlow<Cached<List<CourseGrades>>?> = portal.grades().state(null)
         val attendance: StateFlow<Cached<List<CourseAttendance>>?> = ready.attendance
         val transcript: StateFlow<Cached<Transcript>?> = portal.transcript().state(null)

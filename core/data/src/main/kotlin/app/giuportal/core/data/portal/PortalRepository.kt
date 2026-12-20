@@ -10,6 +10,7 @@ import app.giuportal.model.CourseGrades
 import app.giuportal.model.EvaluationTarget
 import app.giuportal.model.Exam
 import app.giuportal.model.Financials
+import app.giuportal.model.MidtermResult
 import app.giuportal.model.PortalNotification
 import app.giuportal.model.PortalSection
 import app.giuportal.model.ScheduleSlot
@@ -87,6 +88,9 @@ class PortalRepository
             const val MENU = "portal:menu"
 
             fun of(section: PortalSection) = "portal:${section.name}"
+
+            /** Filled from the grades page but shown with the exams. */
+            const val MIDTERMS = "portal:MIDTERMS"
         }
 
         private val menuSerializer = MapSerializer(PortalSection.serializer(), String.serializer())
@@ -97,6 +101,7 @@ class PortalRepository
         val scheduleSerializer = ListSerializer(ScheduleSlot.serializer())
         val examsSerializer = ListSerializer(Exam.serializer())
         val gradesSerializer = ListSerializer(CourseGrades.serializer())
+        val midtermsSerializer = ListSerializer(MidtermResult.serializer())
         val attendanceSerializer = ListSerializer(CourseAttendance.serializer())
         val evaluateSerializer = ListSerializer(EvaluationTarget.serializer())
         val notificationsSerializer = ListSerializer(PortalNotification.serializer())
@@ -113,6 +118,8 @@ class PortalRepository
         fun exams(): Flow<Cached<List<Exam>>?> = cache.observe(Keys.of(PortalSection.EXAMS), examsSerializer)
 
         fun grades(): Flow<Cached<List<CourseGrades>>?> = cache.observe(Keys.of(PortalSection.GRADES), gradesSerializer)
+
+        fun midterms(): Flow<Cached<List<MidtermResult>>?> = cache.observe(Keys.MIDTERMS, midtermsSerializer)
 
         fun attendance(): Flow<Cached<List<CourseAttendance>>?> =
             cache.observe(Keys.of(PortalSection.ATTENDANCE), attendanceSerializer)
@@ -150,6 +157,17 @@ class PortalRepository
 
         suspend fun syncExams() =
             store(PortalSection.EXAMS, examsSerializer) { url -> ExamsParser.parse(html(url), url) }
+
+        /**
+         * The midterm results from the grades page (one GET, no per-course postbacks). Null when the portal menu has no
+         * grades page; the cache is left alone when the page has no midterm table, so a changed layout doesn't blank it.
+         */
+        suspend fun syncMidterms(): SectionSync<List<MidtermResult>>? {
+            val url = menu()[PortalSection.GRADES] ?: return null
+            val old = cache.get(Keys.MIDTERMS, midtermsSerializer)?.value
+            val value = GradesParser.parse(html(url), url).midterms ?: return SectionSync(old, old.orEmpty(), false)
+            return SectionSync(old, value, cache.put(Keys.MIDTERMS, midtermsSerializer, value))
+        }
 
         suspend fun syncTranscript() =
             store(PortalSection.TRANSCRIPT, Transcript.serializer()) { url ->

@@ -16,6 +16,7 @@ import app.giuportal.model.Exam
 import app.giuportal.model.FinancialItem
 import app.giuportal.model.Financials
 import app.giuportal.model.GradeItem
+import app.giuportal.model.MidtermResult
 import app.giuportal.model.PortalNotification
 import app.giuportal.model.ScheduleEdit
 import app.giuportal.model.ScheduleMath
@@ -139,12 +140,22 @@ internal class DemoData(
 
     val grades: List<CourseGrades> =
         listOf(
-            grades(arch, "Quiz 1" to "8.5/10", "Quiz 2" to "9/10", "Assignment 1" to "18/20", "Midterm" to "24/30"),
-            grades(os, "Quiz 1" to "7/10", "Quiz 2" to "8/10", "Assignment 1" to "17.5/20", "Midterm" to "21.5/30"),
-            grades(se, "Milestone 1" to "9/10", "Milestone 2" to "8.5/10", "Midterm" to "26/30"),
-            grades(db, "Quiz 1" to "10/10", "Assignment 1" to "19/20", "Midterm" to "27/30"),
-            grades(net, "Quiz 1" to "6.5/10", "Lab report 1" to "9/10", "Midterm" to "Absent/30"),
+            grades(arch, "Quiz 1" to "8.5/10", "Quiz 2" to "9/10", "Assignment 1" to "18/20"),
+            grades(os, "Quiz 1" to "7/10", "Quiz 2" to "8/10", "Assignment 1" to "17.5/20"),
+            grades(se, "Milestone 1" to "9/10", "Milestone 2" to "8.5/10"),
+            grades(db, "Quiz 1" to "10/10", "Assignment 1" to "19/20"),
+            grades(net, "Quiz 1" to "6.5/10", "Lab report 1" to "9/10"),
             grades(research, "Proposal" to "17/20", "Literature review" to "8/10"),
+        )
+
+    /** The portal lists midterms in a table of their own, as a percentage per course. */
+    val midterms: List<MidtermResult> =
+        listOf(
+            MidtermResult(arch.code, arch.name, "80"),
+            MidtermResult(os.code, os.name, "71.67"),
+            MidtermResult(se.code, se.name, "86.67"),
+            MidtermResult(db.code, db.name, "90"),
+            MidtermResult(net.code, net.name, "Absent"),
         )
 
     private fun grades(

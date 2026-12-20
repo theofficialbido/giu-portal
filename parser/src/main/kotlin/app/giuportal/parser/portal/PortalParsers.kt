@@ -7,6 +7,7 @@ import app.giuportal.model.Exam
 import app.giuportal.model.FinancialItem
 import app.giuportal.model.Financials
 import app.giuportal.model.GradeItem
+import app.giuportal.model.MidtermResult
 import app.giuportal.model.PortalNotification
 import app.giuportal.model.PortalSection
 import app.giuportal.model.ScheduleSlot
@@ -517,11 +518,16 @@ private fun coursePicker(doc: Document): CoursePicker? {
 data class GradesPage(
     val picker: CoursePicker?,
     val items: List<GradeItem>,
+    /** The "Mid-Term Results" table (the same on every course's page); null when the page has no such table. */
+    val midterms: List<MidtermResult>? = null,
 )
 
 object GradesParser {
     /** "8.5 / 10", or "/ 10" while an item isn't graded yet (score stays empty). */
     private val FRACTION = Regex("""^\s*([\d.]*)\s*/\s*([\d.]+)\s*$""")
+    private val MIDTERM = Regex("""mid[\s\-_]*term""", RegexOption.IGNORE_CASE)
+    private val HEADING = Regex("""h[1-6]""")
+    private val PERCENT = Regex("""^\s*(\d+(?:[.,]\d+)?)\s*%?\s*$""")
 
     fun parse(
         html: String,
@@ -530,34 +536,71 @@ object GradesParser {
 
     fun parse(doc: Document): GradesPage {
         Pages.requireSignedIn(doc)
-        val items =
+        val (midtermTables, tables) =
             HtmlTables
                 .find(
                     doc,
                     listOf("element", "quiz", "assignment", "item", "name", "course"),
                     listOf("grade", "score", "mark", "percentage"),
-                ).flatMap { t ->
-                    val nameCol = t.col("element", "item", "name", "quiz", "assignment", "course")
-                    val gradeCol = t.col("grade", "score", "mark", "percentage")
-                    val outOfCol = t.col("out of", "max", "total")
-                    val kindCol = t.col("quiz/ass", "type", "category")
-                    t.rows.mapNotNull { row ->
-                        val name =
-                            listOf(t.cell(row, kindCol, Untrusted.SHORT), t.cell(row, nameCol, Untrusted.SHORT))
-                                .filter { it.isNotBlank() }
-                                .distinct()
-                                .joinToString(" · ")
-                        val raw = t.cell(row, gradeCol, Untrusted.SHORT)
-                        if (name.isBlank() || raw.isBlank()) return@mapNotNull null
-                        val frac = FRACTION.find(raw)
-                        if (frac != null) {
-                            GradeItem(name, frac.groupValues[1], frac.groupValues[2])
-                        } else {
-                            GradeItem(name, raw, t.cell(row, outOfCol, Untrusted.SHORT))
-                        }
+                ).partition(::isMidtermTable)
+        val items =
+            tables.flatMap { t ->
+                val nameCol = t.col("element", "item", "name", "quiz", "assignment", "course")
+                val gradeCol = t.col("grade", "score", "mark", "percentage")
+                val outOfCol = t.col("out of", "max", "total")
+                val kindCol = t.col("quiz/ass", "type", "category")
+                t.rows.mapNotNull { row ->
+                    val name =
+                        listOf(t.cell(row, kindCol, Untrusted.SHORT), t.cell(row, nameCol, Untrusted.SHORT))
+                            .filter { it.isNotBlank() }
+                            .distinct()
+                            .joinToString(" · ")
+                    val raw = t.cell(row, gradeCol, Untrusted.SHORT)
+                    if (name.isBlank() || raw.isBlank()) return@mapNotNull null
+                    val frac = FRACTION.find(raw)
+                    if (frac != null) {
+                        GradeItem(name, frac.groupValues[1], frac.groupValues[2])
+                    } else {
+                        GradeItem(name, raw, t.cell(row, outOfCol, Untrusted.SHORT))
                     }
                 }
-        return GradesPage(coursePicker(doc), items.distinct().take(MAX_ITEMS))
+            }
+        val midterms =
+            midtermTables
+                .takeIf { it.isNotEmpty() }
+                ?.flatMap { t ->
+                    val courseCol = t.col("course", "subject")
+                    val percentCol = t.col("percentage", "%", "grade", "mark", "score")
+                    t.rows.mapNotNull { row ->
+                        val course = t.cell(row, courseCol, Untrusted.SHORT)
+                        val raw = t.cell(row, percentCol, Untrusted.SHORT)
+                        if (course.isBlank() || raw.isBlank()) return@mapNotNull null
+                        val (code, name) = splitCourse(course)
+                        val percentage =
+                            PERCENT
+                                .find(raw)
+                                ?.groupValues
+                                ?.get(1)
+                                ?.replace(',', '.') ?: raw
+                        MidtermResult(code, name, percentage)
+                    }
+                }?.distinct()
+                ?.take(MAX_ITEMS)
+        return GradesPage(coursePicker(doc), items.distinct().take(MAX_ITEMS), midterms)
+    }
+
+    /**
+     * The real page puts the midterm table (id `midDg`, under a "Mid-Term Results" heading, columns Course and
+     * Percentage) below every course's coursework, so it's told apart rather than read as that course's grades.
+     */
+    private fun isMidtermTable(t: HtmlTable): Boolean {
+        if (t.element.id().contains("midDg", ignoreCase = true)) return true
+        val heading =
+            generateSequence(t.element.previousElementSibling()) { it.previousElementSibling() }
+                .take(2)
+                .firstOrNull { it.tagName().matches(HEADING) || it.tagName() == "b" }
+        if (heading != null && MIDTERM.containsMatchIn(heading.text())) return true
+        return t.headers.any { MIDTERM.containsMatchIn(it) }
     }
 }
 

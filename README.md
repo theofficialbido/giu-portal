@@ -23,7 +23,7 @@ it downloads in encrypted storage on the device, and otherwise only asks GitHub 
 - Share the week as a picture, and add a home-screen widget that shows the next slot.
 
 **Everything from the portal**
-- Grades per course, transcript and GPA, exam dates with hall and seat, attendance with warning levels, financial requests, course evaluation and portal notifications.
+- Grades per course, transcript and GPA, exam dates with hall and seat, midterm results as percentages, attendance with warning levels, financial requests, course evaluation and portal notifications.
 - Notifications with local marks: swipe to mark read or hide, or select several at once.
 
 **Courses (CMS)**

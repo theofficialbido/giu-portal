@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Midterm results have moved to the Exams tab, as one row per course with its percentage. The portal shows its
+  "Mid-Term Results" table on every course's grade page, so each course in Grades used to list every midterm.
+- A new or changed midterm result triggers a new-grade alert for that course only.
+
 ## 1.1.0
 
 - Automatic updates from GitHub Releases: a daily check (on by default, Settings, Updates), a "Check now" button, a
