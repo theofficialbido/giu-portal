@@ -8,6 +8,9 @@ import kotlinx.coroutines.test.runTest
 import org.junit.Test
 import java.io.IOException
 import java.net.SocketTimeoutException
+import java.security.cert.CertificateException
+import javax.net.ssl.SSLHandshakeException
+import javax.net.ssl.SSLPeerUnverifiedException
 
 class TransientTest {
     @Test
@@ -50,5 +53,8 @@ class TransientTest {
         }
         assertThat(SyncEngine.transient(ResponseTooLargeException(1))).isFalse()
         assertThat(SyncEngine.transient(CredentialsRejectedException())).isFalse()
+        assertThat(SyncEngine.transient(SSLPeerUnverifiedException("pins"))).isFalse()
+        val pins = CertificateException("Pin verification failed")
+        assertThat(SyncEngine.transient(SSLHandshakeException("handshake").apply { initCause(pins) })).isFalse()
     }
 }

@@ -7,10 +7,12 @@ import app.giuportal.core.data.sync.SyncScheduler
 import app.giuportal.core.security.VaultSecrets
 import app.giuportal.core.security.VaultStore
 import app.giuportal.network.BlockedRequestException
+import app.giuportal.network.CertificateProblem
 import app.giuportal.network.HostPolicy
 import app.giuportal.network.NtlmAuthenticator
 import app.giuportal.network.PageFetcher
 import app.giuportal.network.PageResult
+import app.giuportal.network.certificateProblem
 import app.giuportal.network.ntlm.NtlmCredentials
 import app.giuportal.network.ntlm.NtlmCrypto
 import app.giuportal.network.ntlm.NtlmException
@@ -25,7 +27,6 @@ import java.security.SecureRandom
 import javax.crypto.Cipher
 import javax.inject.Inject
 import javax.inject.Singleton
-import javax.net.ssl.SSLPeerUnverifiedException
 
 sealed interface LoginResult {
     data object Success : LoginResult
@@ -128,14 +129,27 @@ class AuthRepository
                         LoginResult.NetworkError("The CMS answered HTTP ${page.code}")
                     }
                 }
-            } catch (e: SSLPeerUnverifiedException) {
-                LoginResult.PinMismatch
             } catch (e: NtlmException) {
                 LoginResult.Refused(e.message ?: "NTLM error")
             } catch (e: BlockedRequestException) {
                 LoginResult.Refused(e.message ?: "Blocked request")
             } catch (e: IOException) {
-                LoginResult.NetworkError(e.message ?: e::class.java.simpleName)
+                when (e.certificateProblem()) {
+                    CertificateProblem.UNTRUSTED -> {
+                        LoginResult.PinMismatch
+                    }
+
+                    CertificateProblem.DATE -> {
+                        LoginResult.Refused(
+                            "GIU's certificate isn't valid today. Check this phone's date and time. " +
+                                "If they're right, someone may be intercepting this network.",
+                        )
+                    }
+
+                    null -> {
+                        LoginResult.NetworkError(e.message ?: e::class.java.simpleName)
+                    }
+                }
             }
 
         /** Opens a device-protected vault (app lock off). */

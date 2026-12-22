@@ -11,7 +11,9 @@ import app.giuportal.core.data.session.Session
 import app.giuportal.core.data.settings.SettingsRepository
 import app.giuportal.model.PortalSection
 import app.giuportal.network.BlockedRequestException
+import app.giuportal.network.CertificateProblem
 import app.giuportal.network.ResponseTooLargeException
+import app.giuportal.network.certificateProblem
 import app.giuportal.network.ntlm.NtlmException
 import app.giuportal.parser.ParseException
 import app.giuportal.parser.SignedOutException
@@ -30,7 +32,6 @@ import java.io.IOException
 import java.time.Instant
 import javax.inject.Inject
 import javax.inject.Singleton
-import javax.net.ssl.SSLPeerUnverifiedException
 
 /** Posts change notifications. Implemented in :app (channels, PendingIntents). */
 fun interface Notifier {
@@ -228,12 +229,10 @@ class SyncEngine
                 }
             }
 
-
         private fun describe(e: Exception): String =
             when (e) {
                 is CredentialsRejectedException -> "GIU rejected your credentials. Log out and sign in again."
                 is SectionNotFoundException -> "Not found in the portal menu"
-                is SSLPeerUnverifiedException -> "Certificate didn't match the pins: possible interception"
                 is NtlmException -> "Sign-in refused for safety: ${e.message}"
                 is BlockedRequestException -> "Blocked: ${e.message}"
                 is SignedOutException -> "GIU signed the app out. Try again."
@@ -241,8 +240,15 @@ class SyncEngine
                 is LockedException -> "Locked"
                 is HttpStatusException -> if (transient(e)) "Network: ${e.message}" else "Server: ${e.message}"
                 is ResponseTooLargeException -> "Page too large"
-                is IOException -> "Network: ${e.message ?: e::class.java.simpleName}"
+                is IOException -> describeConnection(e)
                 else -> "Error: ${e::class.java.simpleName}"
+            }
+
+        private fun describeConnection(e: IOException): String =
+            when (e.certificateProblem()) {
+                CertificateProblem.UNTRUSTED -> "Certificate didn't match the pins: possible interception"
+                CertificateProblem.DATE -> "GIU's certificate isn't valid today. Check this phone's date and time."
+                null -> "Network: ${e.message ?: e::class.java.simpleName}"
             }
 
         companion object {
@@ -286,13 +292,13 @@ class SyncEngine
                     }
 
                     is CredentialsRejectedException, is SectionNotFoundException, is NtlmException,
-                    is BlockedRequestException, is SSLPeerUnverifiedException, is ResponseTooLargeException,
+                    is BlockedRequestException, is ResponseTooLargeException,
                     -> {
                         false
                     }
 
                     else -> {
-                        true
+                        e.certificateProblem() == null
                     }
                 }
         }
