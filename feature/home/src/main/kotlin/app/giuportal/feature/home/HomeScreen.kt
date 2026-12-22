@@ -304,9 +304,9 @@ private fun Alerts(
 ) {
     if (status.credentialsRejected) {
         Banner(
-            message = "GIU rejected your saved password. Sign in again to keep syncing.",
+            message = "GIU rejected your saved password. Log out in Settings, then sign in again to keep syncing.",
             tone = Tone.Danger,
-            actionLabel = "Sign in again",
+            actionLabel = "Open Settings",
             onAction = onSignInAgain,
             essential = true,
         )
