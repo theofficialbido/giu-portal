@@ -7,6 +7,7 @@ import java.io.DataOutputStream
 import java.io.File
 import java.io.FileOutputStream
 import java.security.GeneralSecurityException
+import java.security.UnrecoverableKeyException
 import javax.crypto.Cipher
 import javax.crypto.SecretKey
 
@@ -117,7 +118,25 @@ class VaultStore(
 
     /** Step 1 of turning the app lock on: authenticate this cipher with BiometricPrompt, then call [storeUser]. */
     fun userEncryptCipher(): Cipher =
-        AesGcm.encryptCipher(keys.getOrCreate(KeyAliases.VAULT_USER, requireUserAuth = true))
+        try {
+            newUserCipher()
+        } catch (e: KeyPermanentlyInvalidatedException) {
+            replaceDeadUserKey(e)
+        } catch (e: UnrecoverableKeyException) {
+            replaceDeadUserKey(e)
+        }
+
+    /**
+     * A key left by a prompt that was cancelled dies when a fingerprint is added: replaces it, unless it is the one the
+     * vault is under. Only a dead one, as a second tap must not delete the key of a prompt still showing.
+     */
+    private fun replaceDeadUserKey(failure: GeneralSecurityException): Cipher {
+        if (protection() == Protection.USER) throw failure
+        keys.delete(KeyAliases.VAULT_USER)
+        return newUserCipher()
+    }
+
+    private fun newUserCipher() = AesGcm.encryptCipher(keys.getOrCreate(KeyAliases.VAULT_USER, requireUserAuth = true))
 
     fun storeUser(
         authenticatedCipher: Cipher,

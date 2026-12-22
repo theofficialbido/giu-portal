@@ -15,15 +15,22 @@ import javax.crypto.SecretKey
 private class FakeKeys : KeyProvider {
     val keys = mutableMapOf<String, SecretKey>()
 
+    /** Aliases whose current key Android has invalidated. */
+    val invalidated = mutableSetOf<String>()
+
     override fun getOrCreate(
         alias: String,
         requireUserAuth: Boolean,
-    ): SecretKey = keys.getOrPut(alias) { KeyGenerator.getInstance("AES").apply { init(256) }.generateKey() }
+    ): SecretKey {
+        if (alias in invalidated) throw KeyPermanentlyInvalidatedException("invalidated")
+        return keys.getOrPut(alias) { KeyGenerator.getInstance("AES").apply { init(256) }.generateKey() }
+    }
 
     override fun get(alias: String): SecretKey? = keys[alias]
 
     override fun delete(alias: String) {
         keys.remove(alias)
+        invalidated.remove(alias)
     }
 }
 
@@ -100,6 +107,20 @@ class VaultStoreTest {
         keys.delete(KeyAliases.VAULT_USER)
         assertThrows(KeyPermanentlyInvalidatedException::class.java) { store.userDecryptCipher() }
         assertThat(keys.keys).isEmpty()
+    }
+
+    @Test
+    fun `an unused user key that was invalidated is replaced`() {
+        store.storeDevice(secrets())
+        store.userEncryptCipher() // the prompt was cancelled, and then a fingerprint was added
+        keys.invalidated += KeyAliases.VAULT_USER
+        store.storeUser(store.userEncryptCipher(), secrets())
+        assertThat(store.openUser(store.userDecryptCipher()).user).isEqualTo("student")
+
+        // The key the vault is under is never replaced: that would lose the vault.
+        keys.invalidated += KeyAliases.VAULT_USER
+        assertThrows(KeyPermanentlyInvalidatedException::class.java) { store.userEncryptCipher() }
+        assertThat(keys.keys).containsKey(KeyAliases.VAULT_USER)
     }
 
     @Test
