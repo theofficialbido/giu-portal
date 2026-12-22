@@ -211,7 +211,13 @@ fun LoginScreen(viewModel: LoginViewModel = hiltViewModel()) {
                 label = { Text("Password") },
                 textObfuscationMode =
                     if (showPassword) TextObfuscationMode.Visible else TextObfuscationMode.RevealLastTyped,
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                // Passing options replaces the secure field's defaults, so the password type has to be named here.
+                keyboardOptions =
+                    KeyboardOptions(
+                        keyboardType = KeyboardType.Password,
+                        imeAction = ImeAction.Done,
+                        autoCorrectEnabled = false,
+                    ),
                 onKeyboardAction = { submit() },
                 trailingIcon = {
                     IconButton(onClick = { showPassword = !showPassword }) {
