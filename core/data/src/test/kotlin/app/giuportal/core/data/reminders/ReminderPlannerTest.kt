@@ -82,6 +82,13 @@ class ReminderPlannerTest {
     }
 
     @Test
+    fun `two classes in one period each keep their reminder`() {
+        val other = lecture.copy(courseCode = "PHYS101", courseName = "Physics")
+        val reminders = plan(ScheduleData(listOf(lecture, other)))
+        assertThat(reminders.map { it.id }.distinct()).hasSize(reminders.size)
+    }
+
+    @Test
     fun `no class reminders on a day with an exam`() {
         val exam = Exam("MATH301", "Math III", "Final", now.toLocalDate(), LocalTime.of(9, 0), null, "Hall 3", "12")
         val reminders = plan(ScheduleData(listOf(lecture)), exams = listOf(exam))
