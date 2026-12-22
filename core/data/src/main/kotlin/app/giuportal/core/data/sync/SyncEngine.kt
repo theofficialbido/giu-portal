@@ -114,7 +114,7 @@ class SyncEngine
                         attempted += target
                         val failure =
                             try {
-                                events += withRetry { syncOne(target) }
+                                runSteps(steps(target), events)
                                 null
                             } catch (e: CancellationException) {
                                 throw e
@@ -156,12 +156,16 @@ class SyncEngine
                 SyncStatus(false, Instant.now(), (previous.errors - attempted) + errors, rejected)
             }
 
-        /** Exam seats, then the midterm results the Exams tab shows with them. */
-        private suspend fun syncExams(): List<ChangeEvent> {
-            val exams = portal.syncExams().let { ChangeDetector.exams(it.old, it.new) }
-            val midterms = portal.syncMidterms()?.let { ChangeDetector.midterms(it.old, it.new) }.orEmpty()
-            return exams + midterms
-        }
+        /** What syncing [target] does: for exams also the midterm results the Exams tab shows with them. */
+        private fun steps(target: SyncTarget): List<suspend () -> List<ChangeEvent>> =
+            if (target == SyncTarget.EXAMS) {
+                listOf({ syncOne(target) }, ::syncMidterms)
+            } else {
+                listOf({ syncOne(target) })
+            }
+
+        private suspend fun syncMidterms(): List<ChangeEvent> =
+            portal.syncMidterms()?.let { ChangeDetector.midterms(it.old, it.new) }.orEmpty()
 
         private suspend fun syncOne(target: SyncTarget): List<ChangeEvent> =
             when (target) {
@@ -174,7 +178,7 @@ class SyncEngine
                 }
 
                 SyncTarget.EXAMS -> {
-                    syncExams()
+                    portal.syncExams().let { ChangeDetector.exams(it.old, it.new) }
                 }
 
                 SyncTarget.ATTENDANCE -> {
@@ -207,20 +211,6 @@ class SyncEngine
                 }
             }
 
-        /** Exponential backoff (2 s, 4 s) for transient network errors only; refusals and auth errors aren't retried. */
-        private suspend fun <T> withRetry(block: suspend () -> T): T {
-            var wait = INITIAL_BACKOFF_MS
-            repeat(2) {
-                try {
-                    return block()
-                } catch (e: IOException) {
-                    if (!transient(e)) throw e
-                    delay(wait)
-                    wait *= 2
-                }
-            }
-            return block()
-        }
 
         private fun describe(e: Exception): String =
             when (e) {
@@ -244,6 +234,30 @@ class SyncEngine
 
             /** Request timeout and too many requests: the only 4xx answers worth asking again. */
             private val RETRIED_CLIENT_ERRORS = setOf(408, 429)
+
+            /**
+             * Runs [steps] in order, each retried on its own, adding what each found to [events] at once. A step has
+             * stored its page by then: run again, or dropped because a later one failed, its changes would be lost.
+             */
+            internal suspend fun runSteps(
+                steps: List<suspend () -> List<ChangeEvent>>,
+                events: MutableList<ChangeEvent>,
+            ) = steps.forEach { events += withRetry(it) }
+
+            /** Exponential backoff (2 s, 4 s) for transient network errors only; refusals and auth errors aren't retried. */
+            private suspend fun <T> withRetry(block: suspend () -> T): T {
+                var wait = INITIAL_BACKOFF_MS
+                repeat(2) {
+                    try {
+                        return block()
+                    } catch (e: IOException) {
+                        if (!transient(e)) throw e
+                        delay(wait)
+                        wait *= 2
+                    }
+                }
+                return block()
+            }
 
             fun targetFor(section: PortalSection): SyncTarget = SyncTarget.valueOf(section.name)
 
