@@ -134,10 +134,18 @@ private fun WarningSummary(
     }
 }
 
-/** The portal's warning text carries its level as a digit ("1st warning", "Warning 2"); no digit counts as level 1. */
-private fun warningTone(level: String): Tone? {
+/**
+ * The parser names the levels in words ("First warning", "Course drop (over 25% absence)"); any other text carries its
+ * level as a digit ("1st warning", "Level 4"), and no digit counts as level 1.
+ */
+internal fun warningTone(level: String): Tone? {
     if (level.isBlank()) return null
-    val n = level.firstOrNull { it.isDigit() }?.digitToInt() ?: 1
+    val n =
+        when {
+            level.startsWith("Course drop", ignoreCase = true) -> LEVEL_DANGER
+            level.startsWith("Second", ignoreCase = true) -> LEVEL_WARNING
+            else -> level.firstOrNull { it.isDigit() }?.digitToInt() ?: 1
+        }
     return when {
         n >= LEVEL_DANGER -> Tone.Danger
         n == LEVEL_WARNING -> Tone.Warning
