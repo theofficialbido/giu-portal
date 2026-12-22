@@ -181,6 +181,10 @@ class CmsViewModel
         /** Marks every unseen item of the open course as seen (same local flag as opening it). */
         fun markAllSeen(items: List<CmsItem>) {
             viewModelScope.launch { items.forEach { cms.markOpened(it.id) } }
+            _message.value =
+                UiMessage("${items.size} marked as seen", actionLabel = "Undo", isError = false) {
+                    items.forEach(::markUnopened)
+                }
         }
 
         fun download(
