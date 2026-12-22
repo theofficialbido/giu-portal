@@ -118,6 +118,10 @@ data class HomeUi(
     val hasSchedule: Boolean = false,
     val nextDay: TomorrowFirst? = null,
     val nickname: String = "",
+    /** False until the saved data has been read, so nothing claims to be empty before then. */
+    val loaded: Boolean = false,
+    /** False while exams have never been fetched. */
+    val examsFetched: Boolean = false,
 )
 
 /** Today's date, again just after each midnight, so a screen left open overnight moves on to the new day. */
@@ -151,7 +155,7 @@ class HomeViewModel
                 today(),
             ) { data, (timings, nickname), exams, attendance, _ ->
                 build(data, timings, exams?.value.orEmpty(), attendance?.value.orEmpty())
-                    .copy(nickname = nickname)
+                    .copy(nickname = nickname, loaded = true, examsFetched = exams != null)
             }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HomeUi())
 
         init {
@@ -471,10 +475,10 @@ private fun UpcomingSlotCard(
                             color = GiuTheme.colors.inkMuted,
                         )
                         Text(
-                            if (ui.hasSchedule) {
-                                "No more classes today"
-                            } else {
-                                "Your timetable appears after the first sync"
+                            when {
+                                !ui.loaded -> "Loading…"
+                                ui.hasSchedule -> "No more classes today"
+                                else -> "Your timetable appears after the first sync"
                             },
                             style = MaterialTheme.typography.titleMedium,
                         )
@@ -538,7 +542,13 @@ private fun UpdatesPanel(
         }
         PanelLabel("Upcoming exams", "See all", onOpenExams)
         if (ui.exams.isEmpty()) {
-            MutedText("No exams scheduled.")
+            MutedText(
+                when {
+                    !ui.loaded -> "Loading…"
+                    ui.examsFetched -> "No exams scheduled."
+                    else -> "Your exams appear after the first sync."
+                },
+            )
         } else {
             ui.exams.forEach { e ->
                 val soon = e.date?.let { ChronoUnit.DAYS.between(LocalDate.now(), it) <= EXAM_SOON_DAYS } == true
