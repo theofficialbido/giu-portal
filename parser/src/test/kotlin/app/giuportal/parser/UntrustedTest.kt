@@ -41,6 +41,20 @@ class UntrustedTest {
     }
 
     @Test
+    fun `characters browsers accept in a file name are encoded, not refused`() {
+        fun url(raw: String) = Untrusted.url(raw, base, Hosts.ALLOWED)
+        assertThat(url("/U/Lec[1].pdf")).isEqualTo("https://cms.giu-uni.de/U/Lec%5B1%5D.pdf")
+        assertThat(url("https://cms.giu-uni.de/U/a|{b}^.pdf")).isEqualTo("https://cms.giu-uni.de/U/a%7C%7Bb%7D%5E.pdf")
+        assertThat(url("/U/50%.pdf")).isEqualTo("https://cms.giu-uni.de/U/50%25.pdf")
+        assertThat(url("/U/a%20b.pdf")).isEqualTo("https://cms.giu-uni.de/U/a%20b.pdf")
+        // Only the path and query: nothing odd in the host is let through.
+        assertThat(url("https://cms.giu-uni.de\\@evil.example.com/x")).isNull()
+        assertThat(url("https://[::1]/x")).isNull()
+        assertThat(url("https://cms.giu-uni.de|x/y")).isNull()
+        assertThat(url("//cms.giu-uni.de^x/y")).isNull()
+    }
+
+    @Test
     fun `fragment and user-info are removed`() {
         assertThat(Untrusted.url("https://a:b@cms.giu-uni.de/f.pdf#p=1", base, Hosts.ALLOWED))
             .isEqualTo("https://cms.giu-uni.de/f.pdf")

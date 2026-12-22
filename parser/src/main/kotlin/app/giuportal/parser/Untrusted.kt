@@ -110,7 +110,7 @@ object Untrusted {
         if (trimmed.isEmpty() || trimmed.startsWith("#") || trimmed.length > MAX_URL) return null
         val resolved =
             try {
-                URI(base).resolve(URI(trimmed.replace(" ", "%20")))
+                URI(base).resolve(URI(encodeStray(trimmed.replace(" ", "%20"))))
             } catch (_: Exception) {
                 return null
             }
@@ -128,6 +128,18 @@ object Untrusted {
         val query = resolved.rawQuery?.let { "?$it" }.orEmpty()
         return "https://$host$port$path$query"
     }
+
+    /**
+     * Percent-encodes what browsers accept in a path or query but [URI] refuses ("Lec[1].pdf", "50%.pdf"). Never touches
+     * the authority, and a backslash stays refused: browsers read it as "/", so it could disguise the host.
+     */
+    private fun encodeStray(link: String): String {
+        val authority = AUTHORITY.find(link)?.value.orEmpty()
+        return authority + link.substring(authority.length).replace(STRAY) { "%%%02X".format(it.value.single().code) }
+    }
+
+    private val AUTHORITY = Regex("""^(?:[A-Za-z][A-Za-z0-9+.\-]*:)?//[^/?#]*""")
+    private val STRAY = Regex("""[\[\]|{}^]|%(?![0-9A-Fa-f]{2})""")
 
     private val HOST = Regex("^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*$")
 
