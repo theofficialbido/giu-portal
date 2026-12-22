@@ -109,7 +109,10 @@ class NextSlotWidget : GlanceAppWidget() {
         val store = entry.widgetStore()
         val accent = widgetAccent(context, entry.settings())
         val snapshot = store.read()
-        provideContent { Content(context, snapshot, accent) }
+        // Placed, but switched off in the app since (logging out does that): opening the app wouldn't fill it.
+        val settings = entry.settings()
+        val enabled = runCatching { settings.settings.first().widget }.getOrDefault(true)
+        provideContent { Content(context, snapshot, accent, enabled) }
     }
 
     @Composable
@@ -117,6 +120,7 @@ class NextSlotWidget : GlanceAppWidget() {
         context: Context,
         snapshot: WidgetSnapshot?,
         accentArgb: Int,
+        enabled: Boolean,
     ) {
         val accent = Color(accentArgb).let { ColorProvider(day = it, night = it) }
         val launch = context.packageManager.getLaunchIntentForPackage(context.packageName)
@@ -130,11 +134,15 @@ class NextSlotWidget : GlanceAppWidget() {
             val next = snapshot?.let { next(it) }
             if (next == null) {
                 Text(
-                    "No more classes today",
+                    if (snapshot == null) "No schedule yet" else "No more classes today",
                     style = TextStyle(color = BoardColors.onBoard, fontSize = 16.sp, fontWeight = FontWeight.Bold),
                 )
                 Text(
-                    if (snapshot == null) "Open the app to sync" else "Enjoy the break",
+                    when {
+                        snapshot != null -> "Enjoy the break"
+                        enabled -> "Open the app to sync"
+                        else -> "Turn the widget on in the app's settings"
+                    },
                     style = TextStyle(color = BoardColors.onBoardMuted, fontSize = 12.sp),
                 )
             } else {
