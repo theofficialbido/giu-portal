@@ -16,6 +16,7 @@ import app.giuportal.network.ntlm.NtlmException
 import app.giuportal.parser.ParseException
 import app.giuportal.parser.SignedOutException
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -24,6 +25,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import java.io.IOException
 import java.time.Instant
 import javax.inject.Inject
@@ -128,17 +130,32 @@ class SyncEngine
                         rejected = failure is CredentialsRejectedException && !lockedMidSync
                         if (rejected || lockedMidSync || failure is LockedException) break
                     }
-                    val current = settings.settings.first()
-                    val wanted = events.filter { ChangeDetector.wanted(it, current.notify) }
-                    if (notify && wanted.isNotEmpty() && current.notifications) notifier.notify(wanted)
+                    if (notify) announce(events)
                     runCatching { reminders.replan() }
                     widgets.forEach { runCatching { it.refresh() } }
+                } catch (e: CancellationException) {
+                    // Stopped halfway (network gone, time limit): the pages read so far are stored, so the next sync won't
+                    // see their changes again. Not after a logout, which closes the session.
+                    if (notify) announceStopped(events)
+                    throw e
                 } finally {
                     _status.value = finished(_status.value, attempted, errors, rejected)
                 }
                 // This run only: [status] keeps errors of pages not attempted now, which must not decide a retry.
                 SyncStatus(false, _status.value.lastFinished, errors.toMap(), rejected)
             }
+
+        private suspend fun announceStopped(events: MutableList<ChangeEvent>) {
+            if (session.current() != null) withContext(NonCancellable) { announce(events) }
+        }
+
+        /** Notifies about [events] once: the list is emptied. */
+        private suspend fun announce(events: MutableList<ChangeEvent>) {
+            val current = settings.settings.first()
+            val wanted = events.filter { ChangeDetector.wanted(it, current.notify) }
+            events.clear()
+            if (wanted.isNotEmpty() && current.notifications) notifier.notify(wanted)
+        }
 
         /**
          * Errors of pages this run didn't touch stay; a run that touched nothing (all throttled) changes nothing,
