@@ -147,6 +147,7 @@ import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import java.text.BreakIterator
 import javax.inject.Inject
 import kotlin.math.roundToInt
 
@@ -680,7 +681,7 @@ private fun ProfileHeader(
             contentAlignment = Alignment.Center,
         ) {
             Text(
-                nickname.firstOrNull()?.uppercase() ?: "G",
+                avatarLetter(nickname),
                 style = MaterialTheme.typography.titleLarge,
                 color = MaterialTheme.colorScheme.onPrimary,
             )
@@ -753,4 +754,12 @@ private fun DrawerItem(
         Text(label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
         if (selected) Box(Modifier.size(6.dp).background(accent, CircleShape))
     }
+}
+
+/** The first whole character of [nickname] (an emoji is two or more Chars), or "G" without a name. */
+internal fun avatarLetter(nickname: String): String {
+    if (nickname.isBlank()) return "G"
+    val name = nickname.trim()
+    val characters = BreakIterator.getCharacterInstance().apply { setText(name) }
+    return name.substring(0, characters.next()).uppercase()
 }
