@@ -54,21 +54,38 @@ object CmsSemestersParser {
     ): List<CmsSemester> {
         val doc = Pages.parse(html, url)
         Pages.requireSignedIn(doc)
-        val tables = doc.select("table[id*=GridView1]")
+        // Headers and tables in page order. A semester without courses has no table, so they aren't paired by position:
+        // a row's sid names its semester, and a table without one belongs to the header above it.
+        val elements = doc.select(".menu-header-title, table[id*=GridView1]").toList()
+        val bySeason = elements.filter(::isTable).mapNotNull { t -> tableSeason(t)?.let { it to t } }.toMap()
         val semesters = mutableListOf<CmsSemester>()
-        for (titleElement in doc.select(".menu-header-title")) {
+        for (titleElement in elements.filterNot(::isTable)) {
             if (semesters.size >= MAX_SEMESTERS) break
             val text = titleElement.text()
             val seasonId = Untrusted.id(SEASON.find(text)?.groupValues?.get(1))
             val title = Untrusted.text(TITLE.find(text)?.groupValues?.get(1), Untrusted.SHORT)
-            // Headers that don't parse are not semesters and don't consume a table.
+            // Headers that don't parse are not semesters.
             if (seasonId.isEmpty() || title.length < 3) continue
-            val table = tables.getOrNull(semesters.size)
+            val table =
+                bySeason[seasonId]
+                    ?: elements
+                        .drop(elements.indexOf(titleElement) + 1)
+                        .takeWhile { isTable(it) || !SEASON.containsMatchIn(it.text()) }
+                        .firstOrNull { isTable(it) && tableSeason(it) == null }
             val courses = table?.let { courseRows(it, seasonIdFallback = seasonId) }.orEmpty()
             semesters += CmsSemester(seasonId, seasonType(title), title, courses)
         }
         return semesters
     }
+
+    private fun isTable(element: Element) = element.normalName() == "table"
+
+    /** The season id its rows carry in their last (hidden) cell, or null. */
+    private fun tableSeason(table: Element): String? =
+        table.select("tbody tr").firstNotNullOfOrNull { row ->
+            val cells = row.select("> td")
+            if (cells.size >= 4) Untrusted.id(cells[cells.size - 1].text()).ifEmpty { null } else null
+        }
 
     private fun courseRows(
         table: Element,

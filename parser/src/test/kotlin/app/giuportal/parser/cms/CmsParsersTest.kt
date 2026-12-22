@@ -31,6 +31,31 @@ class CmsParsersTest {
     }
 
     @Test
+    fun `a semester without a table doesn't take the next one's courses`() {
+        fun header(
+            id: Int,
+            title: String,
+        ) = "<div class=\"menu-header-title\">Season : $id , Title: $title</div>"
+
+        fun table(
+            code: String,
+            hidden: String,
+        ) = "<table id=\"r1_GridView1_0\"><tr><th>#</th><th>Course</th></tr>" +
+            "<tr><td>1</td><td>(|$code|) Name (1)</td>$hidden</tr></table>"
+        val html =
+            header(66, "Summer 2025") +
+                header(65, "Spring 2025") + table("DMET602", "<td>403</td><td>65</td>") +
+                header(64, "Fall 2024") + table("MATH501", "")
+        val semesters = CmsSemestersParser.parse("<html><body>$html</body></html>", base)
+        assertThat(semesters.map { s -> s.title to s.courses.map { it.code } })
+            .containsExactly(
+                "Summer 2025" to emptyList<String>(),
+                "Spring 2025" to listOf("DMET602"),
+                "Fall 2024" to listOf("MATH501"),
+            ).inOrder()
+    }
+
+    @Test
     fun `hostile ids are dropped and bidi overrides stripped`() {
         val evil = CmsSemestersParser.parse(Fixtures.read("cms/synthetic/view_all_courses.html"), base)[1].courses[1]
         assertThat(evil.id).isEmpty()
