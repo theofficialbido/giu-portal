@@ -1,6 +1,11 @@
 package app.giuportal.widget
 
+import android.app.AlarmManager
+import android.app.PendingIntent
+import android.appwidget.AppWidgetManager
+import android.content.ComponentName
 import android.content.Context
+import android.content.Intent
 import android.os.Build
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
@@ -33,10 +38,12 @@ import app.giuportal.core.data.schedule.ScheduleRepository
 import app.giuportal.core.data.session.Session
 import app.giuportal.core.data.settings.SettingsRepository
 import app.giuportal.core.data.sync.WidgetRefresher
+import app.giuportal.core.data.widget.WidgetSlot
 import app.giuportal.core.data.widget.WidgetSnapshot
 import app.giuportal.core.data.widget.WidgetStore
 import app.giuportal.core.data.wipe.WipeHook
 import app.giuportal.model.ScheduleMath
+import app.giuportal.model.SlotTime
 import app.giuportal.model.theme.Themes
 import dagger.Module
 import dagger.Provides
@@ -48,6 +55,7 @@ import dagger.hilt.components.SingletonComponent
 import dagger.multibindings.IntoSet
 import kotlinx.coroutines.flow.first
 import java.time.LocalDateTime
+import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
@@ -112,7 +120,29 @@ class NextSlotWidget : GlanceAppWidget() {
         // Placed, but switched off in the app since (logging out does that): opening the app wouldn't fill it.
         val settings = entry.settings()
         val enabled = runCatching { settings.settings.first().widget }.getOrDefault(true)
+        if (snapshot != null) {
+            val now = LocalDateTime.now()
+            redrawAt(context, nextChange(todaySlots(snapshot, now), now))
+        }
         provideContent { Content(context, snapshot, accent, enabled) }
+    }
+
+    /**
+     * Redraws when what it says stops being true, instead of up to 30 minutes later (updatePeriodMillis). Not a wake-up
+     * alarm: with the screen off nobody is looking.
+     */
+    private fun redrawAt(
+        context: Context,
+        time: LocalDateTime,
+    ) {
+        val intent = Intent(context, NextSlotWidgetReceiver::class.java).setAction(NextSlotWidgetReceiver.ACTION_REDRAW)
+        val flags = PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        context.getSystemService(AlarmManager::class.java).setWindow(
+            AlarmManager.RTC,
+            time.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli(),
+            REDRAW_WINDOW_MS,
+            PendingIntent.getBroadcast(context, 0, intent, flags),
+        )
     }
 
     @Composable
@@ -188,18 +218,7 @@ class NextSlotWidget : GlanceAppWidget() {
     /** The slot running now or next today. */
     private fun next(snapshot: WidgetSnapshot): NextEntry? {
         val now = LocalDateTime.now()
-        val today =
-            snapshot.slots
-                .filter { it.day == now.dayOfWeek }
-                // The snapshot may be from an earlier week: an every-other-week cell counts only in its weeks.
-                .filter { s -> s.biweeklyFrom?.let { ScheduleMath.onWeek(it, now.toLocalDate()) } ?: true }
-                .mapNotNull { s ->
-                    snapshot.timings.slots
-                        .getOrNull(s.slot - 1)
-                        ?.let { s to it }
-                }.sortedBy { it.second.start }
-                .firstOrNull { it.second.end > now.toLocalTime() } ?: return null
-        val (slot, time) = today
+        val (slot, time) = todaySlots(snapshot, now).firstOrNull { it.second.end > now.toLocalTime() } ?: return null
         val running = now.toLocalTime() >= time.start
         return NextEntry(
             label = if (running) "Now, until " + time.end.format(TIME) else "Next, " + time.start.format(TIME),
@@ -211,8 +230,54 @@ class NextSlotWidget : GlanceAppWidget() {
     }
 }
 
+/** The classes on [now]'s day with their times, in order. */
+private fun todaySlots(
+    snapshot: WidgetSnapshot,
+    now: LocalDateTime,
+): List<Pair<WidgetSlot, SlotTime>> =
+    snapshot.slots
+        .filter { it.day == now.dayOfWeek }
+        // The snapshot may be from an earlier week: an every-other-week cell counts only in its weeks.
+        .filter { s -> s.biweeklyFrom?.let { ScheduleMath.onWeek(it, now.toLocalDate()) } ?: true }
+        .mapNotNull { s ->
+            snapshot.timings.slots
+                .getOrNull(s.slot - 1)
+                ?.let { s to it }
+        }.sortedBy { it.second.start }
+
+/** When the next of [slots] starts or ends, or midnight after the last. */
+private fun nextChange(
+    slots: List<Pair<WidgetSlot, SlotTime>>,
+    now: LocalDateTime,
+): LocalDateTime =
+    slots
+        .flatMap { (_, time) -> listOf(time.start, time.end) }
+        .filter { it > now.toLocalTime() }
+        .minOrNull()
+        ?.atDate(now.toLocalDate())
+        ?: now.toLocalDate().plusDays(1).atStartOfDay()
+
+/** The shortest window Android allows. */
+private const val REDRAW_WINDOW_MS = 10 * 60_000L
+
 class NextSlotWidgetReceiver : GlanceAppWidgetReceiver() {
     override val glanceAppWidget: GlanceAppWidget = NextSlotWidget()
+
+    override fun onReceive(
+        context: Context,
+        intent: Intent,
+    ) {
+        if (intent.action != ACTION_REDRAW) return super.onReceive(context, intent)
+        val ids = AppWidgetManager.getInstance(context).getAppWidgetIds(ComponentName(context, javaClass))
+        if (ids.isEmpty()) return // removed since: let the alarms end
+        val update =
+            Intent(AppWidgetManager.ACTION_APPWIDGET_UPDATE).putExtra(AppWidgetManager.EXTRA_APPWIDGET_IDS, ids)
+        super.onReceive(context, update)
+    }
+
+    internal companion object {
+        const val ACTION_REDRAW = "app.giuportal.action.WIDGET_REDRAW"
+    }
 }
 
 @Module
