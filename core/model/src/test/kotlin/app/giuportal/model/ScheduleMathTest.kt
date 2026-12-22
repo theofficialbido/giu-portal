@@ -15,6 +15,15 @@ class ScheduleMathTest {
     private val week0 = LocalDate.of(2025, 10, 18)
 
     @Test
+    fun `the schedule shows next week once this week's classes are over`() {
+        val slots = listOf(math, lab) // Sunday and Monday
+        val monday = week0.plusDays(2)
+        assertThat(ScheduleMath.shownDate(slots, emptyList(), monday)).isEqualTo(monday)
+        assertThat(ScheduleMath.shownDate(slots, emptyList(), monday.plusDays(1))).isEqualTo(week0.plusDays(8))
+        assertThat(ScheduleMath.shownDate(emptyList(), emptyList(), monday)).isEqualTo(monday)
+    }
+
+    @Test
     fun `portal slots pass through unedited`() {
         val shown = ScheduleMath.apply(listOf(math), emptyList())
         assertThat(shown).hasSize(1)

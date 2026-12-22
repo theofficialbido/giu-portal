@@ -188,7 +188,10 @@ fun ScheduleScreen(
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { now = LocalDateTime.now() }
 
     val today = now.toLocalDate()
-    val week = remember(data, today) { data?.let { ScheduleMath.apply(it.slots, it.edits, today) }.orEmpty() }
+    // After this week's last class, both views show the week of the next one (every-other-week classes differ).
+    val shownDate = remember(data, today) { data?.let { ScheduleMath.shownDate(it.slots, it.edits, today) } ?: today }
+    val nextWeek = shownDate != today
+    val week = remember(data, shownDate) { data?.let { ScheduleMath.apply(it.slots, it.edits, shownDate) }.orEmpty() }
     val days = remember(week) { teachingDays(week) }
     var editing by remember { mutableStateOf<CellTarget?>(null) }
     var detail by remember { mutableStateOf<List<DisplaySlot>?>(null) }
@@ -203,7 +206,7 @@ fun ScheduleScreen(
         scope.launch {
             var bitmap: Bitmap? = null
             try {
-                bitmap = withContext(Dispatchers.Default) { ScheduleImage.render(context, week, timings, today) }
+                bitmap = withContext(Dispatchers.Default) { ScheduleImage.render(context, week, timings, shownDate) }
                 val file = vm.writeShareImage(bitmap)
                 val uri = FileProvider.getUriForFile(context, context.packageName + ".files", file)
                 val send =
@@ -281,14 +284,15 @@ fun ScheduleScreen(
                     slots = week,
                     timings = timings,
                     now = now,
+                    nextWeek = nextWeek,
                     onShow = { detail = it },
                     onEdit = ::editCell,
                     onHelp = { showGuide = true },
                 )
             } else {
                 Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-                    NowCard(week, timings, now, Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
-                    WeekGrid(week, timings, now, onShow = { detail = it }, onEditCell = ::editCell)
+                    NowCard(week, timings, now, nextWeek, Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+                    WeekGrid(week, timings, now, nextWeek, onShow = { detail = it }, onEditCell = ::editCell)
                     HelpLink({ showGuide = true }, Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
                     FloatingBarSpacer()
                 }
@@ -420,6 +424,7 @@ private fun DayView(
     slots: List<DisplaySlot>,
     timings: SlotTimings,
     now: LocalDateTime,
+    nextWeek: Boolean,
     onShow: (List<DisplaySlot>) -> Unit,
     onEdit: (DayOfWeek, Int) -> Unit,
     onHelp: () -> Unit,
@@ -459,7 +464,7 @@ private fun DayView(
             key = { days.getOrNull(it) ?: it },
         ) { page ->
             val day = days.getOrNull(page) ?: return@HorizontalPager
-            DayPage(day, slots, periods, timings, now, onShow, onEdit, onHelp)
+            DayPage(day, slots, periods, timings, now, nextWeek, onShow, onEdit, onHelp)
         }
     }
 }
@@ -471,6 +476,7 @@ private fun DayPage(
     periods: Int,
     timings: SlotTimings,
     now: LocalDateTime,
+    nextWeek: Boolean,
     onShow: (List<DisplaySlot>) -> Unit,
     onEdit: (DayOfWeek, Int) -> Unit,
     onHelp: () -> Unit,
@@ -495,7 +501,7 @@ private fun DayPage(
             if (sessions.isEmpty()) {
                 FreeCard(period, range) { onEdit(day, period) }
             } else {
-                val running = day == now.dayOfWeek && period == currentPeriod
+                val running = !nextWeek && day == now.dayOfWeek && period == currentPeriod
                 sessions.forEach { session ->
                     SlotCard(
                         period = period,
@@ -710,6 +716,7 @@ private fun findNow(
     slots: List<DisplaySlot>,
     timings: SlotTimings,
     now: LocalDateTime,
+    nextWeek: Boolean,
 ): NowInfo? {
     fun timed(day: DayOfWeek) =
         slots
@@ -717,7 +724,8 @@ private fun findNow(
             .mapNotNull { s -> timings.slots.getOrNull(s.slot - 1)?.let { s to it } }
             .sortedBy { it.second.start }
     val time = now.toLocalTime()
-    val today = timed(now.dayOfWeek)
+    // Next week's classes on today's weekday are a week away, not today's.
+    val today = if (nextWeek) emptyList() else timed(now.dayOfWeek)
     today.firstOrNull { (_, t) -> ScheduleMath.isRunning(t, time) }?.let { (s, t) ->
         return NowInfo(NowState.Running, s, t, now.dayOfWeek)
     }
@@ -736,9 +744,10 @@ private fun NowCard(
     slots: List<DisplaySlot>,
     timings: SlotTimings,
     now: LocalDateTime,
+    nextWeek: Boolean,
     modifier: Modifier = Modifier,
 ) {
-    val info = remember(slots, timings, now) { findNow(slots, timings, now) }
+    val info = remember(slots, timings, now, nextWeek) { findNow(slots, timings, now, nextWeek) }
     BoardPanel(modifier) {
         if (info == null) {
             Text("No classes this week", style = MaterialTheme.typography.titleLarge)
@@ -838,6 +847,7 @@ private fun WeekGrid(
     slots: List<DisplaySlot>,
     timings: SlotTimings,
     now: LocalDateTime,
+    nextWeek: Boolean,
     onShow: (List<DisplaySlot>) -> Unit,
     onEditCell: (DayOfWeek, Int) -> Unit,
 ) {
@@ -874,7 +884,7 @@ private fun WeekGrid(
                     )
                     for (p in 1..periods) {
                         val sessions = byCell[day to p].orEmpty()
-                        val running = today && p == currentPeriod && sessions.isNotEmpty()
+                        val running = !nextWeek && today && p == currentPeriod && sessions.isNotEmpty()
                         SessionCell(
                             day,
                             p,
