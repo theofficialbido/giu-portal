@@ -5,6 +5,7 @@ import app.giuportal.model.PortalNotification
 import app.giuportal.model.PortalSection
 import app.giuportal.model.SlotType
 import app.giuportal.parser.Fixtures
+import app.giuportal.parser.Pages
 import app.giuportal.parser.SignedOutException
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
@@ -372,6 +373,23 @@ class PortalParsersTest {
         assertThat(ExamsParser.parse(html, base)).isEmpty()
         assertThat(GradesParser.parse(html, base).items).isEmpty()
         assertThat(TranscriptParser.parse(html, base).semesters).isEmpty()
+    }
+
+    @Test
+    fun `a page that lists nothing is told from one that isn't the section's`() {
+        fun doc(html: String) = Pages.parse(html, base)
+        val maintenance = doc("<html><body><h1>Under maintenance</h1><table><tr><td>Sorry</td></tr></table>")
+        assertThat(ScheduleParser.recognises(maintenance)).isFalse()
+        assertThat(ExamsParser.recognises(maintenance)).isFalse()
+        assertThat(GradesParser.recognises(maintenance)).isFalse()
+        assertThat(AttendanceParser.recognises(maintenance)).isFalse()
+        assertThat(Pages.hasUser(maintenance)).isFalse()
+
+        assertThat(ScheduleParser.recognises(doc(fixture("schedule")))).isTrue()
+        assertThat(ExamsParser.recognises(doc("<html><body><table>$examSeatHeader</table></body></html>"))).isTrue()
+        assertThat(GradesParser.recognises(doc(fixture("grades")))).isTrue()
+        assertThat(AttendanceParser.recognises(doc(fixture("attendance")))).isTrue()
+        assertThat(Pages.hasUser(doc(fixture("financials")))).isTrue()
     }
 
     @Test

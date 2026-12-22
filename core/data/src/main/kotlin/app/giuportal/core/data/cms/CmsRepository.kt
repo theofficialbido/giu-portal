@@ -6,7 +6,9 @@ import app.giuportal.core.data.cache.Cached
 import app.giuportal.core.data.db.CmsOpenedEntity
 import app.giuportal.core.data.portal.CredentialsRejectedException
 import app.giuportal.core.data.portal.HttpStatusException
+import app.giuportal.core.data.portal.Parsed
 import app.giuportal.core.data.portal.SectionSync
+import app.giuportal.core.data.portal.requireContent
 import app.giuportal.core.data.session.Session
 import app.giuportal.model.CmsCourse
 import app.giuportal.model.CmsCourseContent
@@ -14,6 +16,7 @@ import app.giuportal.model.CmsHome
 import app.giuportal.model.CmsSemester
 import app.giuportal.network.PageFetcher
 import app.giuportal.network.PageResult
+import app.giuportal.parser.Pages
 import app.giuportal.parser.cms.CmsCourseParser
 import app.giuportal.parser.cms.CmsHomeParser
 import app.giuportal.parser.cms.CmsSemestersParser
@@ -75,6 +78,7 @@ class CmsRepository
             val page = page(CmsEndpoints.HOME)
             val home = CmsHomeParser.parse(page.html, page.url.toString())
             val old = cache.get(Keys.HOME, CmsHome.serializer())?.value
+            requireContent(old, Parsed(home, CmsHomeParser.recognises(document(page)))) { it.courses.isEmpty() }
             return SectionSync(old, home, cache.put(Keys.HOME, CmsHome.serializer(), home))
         }
 
@@ -83,6 +87,7 @@ class CmsRepository
             val page = page(CmsEndpoints.ALL_COURSES)
             val semesters = CmsSemestersParser.parse(page.html, page.url.toString())
             val old = cache.get(Keys.SEMESTERS, semestersSerializer)?.value
+            requireContent(old, Parsed(semesters, CmsSemestersParser.recognises(document(page)))) { it.isEmpty() }
             return SectionSync(old, semesters, cache.put(Keys.SEMESTERS, semestersSerializer, semesters))
         }
 
@@ -96,8 +101,11 @@ class CmsRepository
             val page = page(CmsEndpoints.course(course.id, course.seasonId))
             val content = CmsCourseParser.parse(page.html, page.url.toString())
             val old = cache.get(Keys.course(course), CmsCourseContent.serializer())?.value
+            requireContent(old, Parsed(content, CmsCourseParser.recognises(document(page)))) { it.weeks.isEmpty() }
             return SectionSync(old, content, cache.put(Keys.course(course), CmsCourseContent.serializer(), content))
         }
+
+        private fun document(page: PageResult.Page) = Pages.parse(page.html, page.url.toString())
 
         private fun <T> unchanged(value: T) = SectionSync(value, value, changed = false)
 

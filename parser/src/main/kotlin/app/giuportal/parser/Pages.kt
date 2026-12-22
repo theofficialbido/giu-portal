@@ -36,14 +36,20 @@ object Pages {
      * user's name label is signed in.
      */
     fun isSignedOut(doc: Document): Boolean {
-        // Signed-in markers seen on the portal and CMS pages: the CMS shows the user name label and a
-        // hidden user id; the portal's EXTStudent pages show "user[id]" in the navbar via lbl_login.
-        val signedIn = listOf(Ids.FULL_NAME, Ids.USER_NAME, Ids.USER_ID, Ids.LOGIN_LABEL, Ids.PORTAL_LOGIN)
-        if (signedIn.any { doc.getElementById(it) != null }) return false
+        if (hasUser(doc)) return false
         val title = doc.title()
         return title.contains("sign in again", ignoreCase = true) ||
             doc.selectFirst("input[type=password]") != null
     }
+
+    /**
+     * True when the page carries the logged-in user's label. Signed-in markers seen on the portal and CMS pages: the CMS
+     * shows the user name label and a hidden user id; the portal's EXTStudent pages show "user[id]" in the navbar via
+     * lbl_login.
+     */
+    fun hasUser(doc: Document): Boolean =
+        listOf(Ids.FULL_NAME, Ids.USER_NAME, Ids.USER_ID, Ids.LOGIN_LABEL, Ids.PORTAL_LOGIN)
+            .any { doc.getElementById(it) != null }
 
     fun requireSignedIn(doc: Document) {
         if (isSignedOut(doc)) throw SignedOutException()

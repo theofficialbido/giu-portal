@@ -29,7 +29,8 @@ import java.time.LocalDate
 import kotlin.math.abs
 
 // Portal parsers: they read tables by header keywords rather than fixed selectors. Every one returns empty results
-// rather than throwing on a layout it does not recognise; only a sign-in page is an error.
+// rather than throwing on a layout it does not recognise; only a sign-in page is an error. `recognises` tells such a page
+// (a maintenance notice, a new layout) from one that really lists nothing.
 
 private const val MAX_ITEMS = 300
 
@@ -113,11 +114,19 @@ object ScheduleParser {
         ).distinctBy { listOf(it.day, it.slot, it.courseCode, it.courseName, it.group) }.take(MAX_ITEMS)
     }
 
+    fun recognises(doc: Document): Boolean = gridTable(doc) != null || listTable(doc) != null
+
+    private fun gridTable(doc: Document): HtmlTable? =
+        HtmlTables.all(doc).firstOrNull { t -> t.rows.count { row -> day(row.firstOrNull()?.text()) != null } >= 2 }
+
+    private fun listTable(doc: Document): HtmlTable? =
+        HtmlTables
+            .find(doc, listOf("day"), listOf("slot", "time", "period"), listOf("course", "subject"))
+            .firstOrNull()
+
     /** Rows are days, columns are slots (the usual timetable view). */
     private fun grid(doc: Document): List<ScheduleSlot> {
-        val table =
-            HtmlTables.all(doc).firstOrNull { t -> t.rows.count { row -> day(row.firstOrNull()?.text()) != null } >= 2 }
-                ?: return emptyList()
+        val table = gridTable(doc) ?: return emptyList()
         val slotColumns = table.headers.mapIndexedNotNull { i, h -> slotNumber(h)?.let { i to it } }.toMap()
         return table.rows.flatMap { row ->
             val day = day(row.firstOrNull()?.text()) ?: return@flatMap emptyList()
@@ -130,10 +139,7 @@ object ScheduleParser {
 
     /** One row per session with Day/Slot/Course columns. */
     private fun list(doc: Document): List<ScheduleSlot> {
-        val table =
-            HtmlTables
-                .find(doc, listOf("day"), listOf("slot", "time", "period"), listOf("course", "subject"))
-                .firstOrNull() ?: return emptyList()
+        val table = listTable(doc) ?: return emptyList()
         val dayCol = table.col("day")
         val slotCol = table.col("slot", "period", "time")
         val courseCol = table.col("course", "subject")
@@ -189,9 +195,8 @@ object ScheduleParser {
     ): List<SlotTime> = timings(Pages.parse(html, url))
 
     fun timings(doc: Document): List<SlotTime> {
-        val table = HtmlTables.all(doc).firstOrNull { t -> t.rows.count { day(it.firstOrNull()?.text()) != null } >= 2 }
         val times =
-            table?.headers.orEmpty().map { h ->
+            gridTable(doc)?.headers.orEmpty().map { h ->
                 PortalDates.times(h).takeIf { it.size == 2 }?.let { SlotTime(it[0], it[1]) }
             }
         // The first column is the day's, so it has no time.
@@ -247,18 +252,23 @@ object ScheduleParser {
     private val PROJECT_WORD = Regex("""\bproject""")
 }
 
+private fun examTables(doc: Document) = HtmlTables.findLenient(doc, listOf("course", "subject"), listOf("date", "day"))
+
 object ExamsParser {
     fun parse(
         html: String,
         url: String,
-    ): List<Exam> {
-        val doc = Pages.parse(html, url)
+    ): List<Exam> = parse(Pages.parse(html, url))
+
+    fun recognises(doc: Document): Boolean = examTables(doc).isNotEmpty()
+
+    fun parse(doc: Document): List<Exam> {
         Pages.requireSignedIn(doc)
         // The real page (ViewExamSeat_m) was only ever captured empty: a "Table2" whose header row is td>b cells
         // "Course Name - Season | Exam Day | Date | Start Time | End Time | Hall | Seat | Exam Type". So rows are read
         // defensively: cells are realigned when their count differs from the header's, and the whole row is
         // searched for a date and times when the columns don't give them.
-        val tables = HtmlTables.findLenient(doc, listOf("course", "subject"), listOf("date", "day"))
+        val tables = examTables(doc)
         return tables
             .flatMap { t ->
                 val cols = Columns(t)
@@ -512,6 +522,9 @@ data class CoursePicker(
     val selected: String?,
 )
 
+/** A dropdown, even one without courses: only the page itself has one. */
+private fun hasPicker(doc: Document): Boolean = AspNetForm.parse(doc)?.selects?.isNotEmpty() == true
+
 private fun coursePicker(doc: Document): CoursePicker? {
     val form = AspNetForm.parse(doc) ?: return null
     val (name, options) =
@@ -547,15 +560,18 @@ object GradesParser {
         url: String,
     ): GradesPage = parse(Pages.parse(html, url))
 
+    fun recognises(doc: Document): Boolean = hasPicker(doc) || gradeTables(doc).isNotEmpty()
+
+    private fun gradeTables(doc: Document) =
+        HtmlTables.find(
+            doc,
+            listOf("element", "quiz", "assignment", "item", "name", "course"),
+            listOf("grade", "score", "mark", "percentage"),
+        )
+
     fun parse(doc: Document): GradesPage {
         Pages.requireSignedIn(doc)
-        val (midtermTables, tables) =
-            HtmlTables
-                .find(
-                    doc,
-                    listOf("element", "quiz", "assignment", "item", "name", "course"),
-                    listOf("grade", "score", "mark", "percentage"),
-                ).partition(::isMidtermTable)
+        val (midtermTables, tables) = gradeTables(doc).partition(::isMidtermTable)
         val items =
             tables.flatMap { t ->
                 val nameCol = t.col("element", "item", "name", "quiz", "assignment", "course")
@@ -647,6 +663,9 @@ object AttendanceParser {
         html: String,
         url: String,
     ): AttendancePage = parse(Pages.parse(html, url))
+
+    fun recognises(doc: Document): Boolean =
+        hasPicker(doc) || HtmlTables.find(doc, listOf("attendance", "status", "attended")).isNotEmpty()
 
     fun parse(doc: Document): AttendancePage {
         Pages.requireSignedIn(doc)
@@ -806,8 +825,9 @@ object FinancialsParser {
     fun parse(
         html: String,
         url: String,
-    ): Financials {
-        val doc = Pages.parse(html, url)
+    ): Financials = parse(Pages.parse(html, url))
+
+    fun parse(doc: Document): Financials {
         Pages.requireSignedIn(doc)
         val items =
             HtmlTables
@@ -870,8 +890,9 @@ object EvaluationParser {
     fun parse(
         html: String,
         url: String,
-    ): List<EvaluationTarget> {
-        val doc = Pages.parse(html, url)
+    ): List<EvaluationTarget> = parse(Pages.parse(html, url))
+
+    fun parse(doc: Document): List<EvaluationTarget> {
         Pages.requireSignedIn(doc)
         val fromSelects =
             AspNetForm

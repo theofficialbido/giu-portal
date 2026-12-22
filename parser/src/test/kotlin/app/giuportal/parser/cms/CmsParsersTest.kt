@@ -3,6 +3,7 @@ package app.giuportal.parser.cms
 import app.giuportal.model.CmsItemKind
 import app.giuportal.model.SeasonType
 import app.giuportal.parser.Fixtures
+import app.giuportal.parser.Pages
 import app.giuportal.parser.SignedOutException
 import com.google.common.truth.Truth.assertThat
 import org.junit.jupiter.api.Test
@@ -133,6 +134,18 @@ class CmsParsersTest {
         assertThat(assignment.url).isNull()
         assertThat(solutions.url).isEqualTo("https://cms.giu-uni.de/Uploads/sol1.pdf")
         assertThat(leaked.url).isEqualTo("https://cms.giu-uni.de/Uploads/x.pdf")
+    }
+
+    @Test
+    fun `pages are told from a maintenance notice`() {
+        fun doc(name: String) = Pages.parse(Fixtures.read("cms/synthetic/$name.html"), base)
+        val maintenance = Pages.parse("<html><body><h1>Under maintenance</h1></body></html>", base)
+        assertThat(CmsHomeParser.recognises(doc("home"))).isTrue()
+        assertThat(CmsSemestersParser.recognises(doc("view_all_courses"))).isTrue()
+        assertThat(CmsCourseParser.recognises(doc("course_view"))).isTrue()
+        assertThat(CmsHomeParser.recognises(maintenance)).isFalse()
+        assertThat(CmsSemestersParser.recognises(maintenance)).isFalse()
+        assertThat(CmsCourseParser.recognises(maintenance)).isFalse()
     }
 
     @Test

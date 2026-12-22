@@ -12,6 +12,7 @@ import app.giuportal.parser.Hosts
 import app.giuportal.parser.Ids
 import app.giuportal.parser.Pages
 import app.giuportal.parser.Untrusted
+import org.jsoup.nodes.Document
 import org.jsoup.nodes.Element
 import org.jsoup.nodes.TextNode
 
@@ -78,6 +79,9 @@ object CmsSemestersParser {
         return semesters
     }
 
+    /** Whether this is the page with the semesters: anything else (a maintenance notice) also parses to none. */
+    fun recognises(doc: Document): Boolean = doc.selectFirst(".menu-header-title") != null
+
     private fun isTable(element: Element) = element.normalName() == "table"
 
     /** The season id its rows carry in their last (hidden) cell, or null. */
@@ -126,6 +130,10 @@ object CmsSemestersParser {
 object CmsHomeParser {
     private val LEADING_NUMBER = Regex("""^(\d{1,5})""")
 
+    /** Whether this is the home page: anything else (a maintenance notice) also parses to no courses. */
+    fun recognises(doc: Document): Boolean =
+        listOf(Ids.COURSES, Ids.ACTIVE_SEASON).any { doc.getElementById(it) != null }
+
     fun parse(
         html: String,
         url: String,
@@ -173,6 +181,10 @@ object CmsCourseParser {
     // \s does not match U+00A0, which is what "&nbsp;" after </strong> becomes in wholeText.
     private val TAG = Regex("""^[\s\xA0]*\(([^)]{1,60})\)""")
     private val VOD = Regex("^vod$", RegexOption.IGNORE_CASE)
+
+    /** Whether this is a course page: anything else (a maintenance notice) also parses to no items. */
+    fun recognises(doc: Document): Boolean =
+        doc.getElementById(Ids.COURSE_DESCRIPTION) != null || doc.selectFirst(".weeksdata") != null
 
     fun parse(
         html: String,
