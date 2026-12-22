@@ -284,6 +284,8 @@ class PortalParsersTest {
         val t = TranscriptParser.parse(fixture("transcript"), base)
         assertThat(t.semesters.map { it.title }).containsExactly("Winter 2024", "Spring 2025").inOrder()
         assertThat(t.semesters[0].semesterGpa).isEqualTo("1.7")
+        // Only the cumulative GPA follows the last semester, and it isn't that semester's.
+        assertThat(t.semesters[1].semesterGpa).isEmpty()
         assertThat(t.semesters[0].courses[0].creditHours).isEqualTo("6")
         assertThat(t.cumulativeGpa).isEqualTo("1.85")
     }

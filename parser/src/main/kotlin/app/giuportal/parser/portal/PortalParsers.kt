@@ -725,8 +725,8 @@ object TranscriptParser {
                     val courses =
                         t.rows.mapNotNull { row ->
                             val rowText = row.joinToString(" ") { it.text() }
-                            GPA_VALUE.find(rowText)?.let {
-                                gpa = it.groupValues[1]
+                            if (GPA_VALUE.containsMatchIn(rowText)) {
+                                semesterGpa(rowText)?.let { gpa = it }
                                 return@mapNotNull null
                             }
                             val (code, name) = splitCourse(t.cell(row, courseCol))
@@ -740,14 +740,7 @@ object TranscriptParser {
                             )
                         }
                     val title = semesterTitle(t.element) ?: "Semester ${index + 1}"
-                    if (gpa.isEmpty()) {
-                        gpa =
-                            GPA_VALUE
-                                .find(followingText(t.element))
-                                ?.groupValues
-                                ?.get(1)
-                                .orEmpty()
-                    }
+                    if (gpa.isEmpty()) gpa = semesterGpa(followingText(t.element)).orEmpty()
                     TranscriptSemester(title, courses, gpa)
                 }.filter { it.courses.isNotEmpty() }
         val cumulative =
@@ -759,6 +752,9 @@ object TranscriptParser {
                 .orEmpty()
         return Transcript(semesters, cumulative)
     }
+
+    /** The GPA in [text] that isn't the cumulative one. */
+    private fun semesterGpa(text: String): String? = GPA_VALUE.find(text.replace(CUMULATIVE, " "))?.groupValues?.get(1)
 
     /** The nearest text before the table that names a season ("Winter 2024"). */
     private fun semesterTitle(table: Element): String? {
