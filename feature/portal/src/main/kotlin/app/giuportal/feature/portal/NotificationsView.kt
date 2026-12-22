@@ -22,6 +22,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -89,6 +90,8 @@ internal fun NotificationsView(
     val hiddenCount = all.count { it.id in marks.hidden }
     // Nothing hidden means nothing to look at in Hidden mode.
     val inHidden = hiddenMode && hiddenCount > 0
+    // Leave the mode too, or hiding something later would jump straight into the hidden view.
+    LaunchedEffect(hiddenCount == 0) { if (hiddenCount == 0) hiddenMode = false }
     val shown = all.visibleFor(marks, hiddenOnly = inHidden)
     val unread = shown.filter { it.isUnread(marks) }
     // A selected row that was hidden, restored or removed by a refresh leaves the selection.
