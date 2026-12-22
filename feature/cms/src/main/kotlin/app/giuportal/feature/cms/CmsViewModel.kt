@@ -36,6 +36,19 @@ import java.time.Duration
 import java.time.Instant
 import javax.inject.Inject
 
+/** What's open full-screen on top of the course. */
+internal sealed interface Viewer {
+    data class Pdf(
+        val entity: DownloadEntity,
+        val title: String,
+    ) : Viewer
+
+    data class Video(
+        val url: String,
+        val title: String,
+    ) : Viewer
+}
+
 @HiltViewModel
 class CmsViewModel
     @Inject
@@ -67,6 +80,14 @@ class CmsViewModel
 
         private val _selected = MutableStateFlow<CmsCourse?>(null)
         val selected: StateFlow<CmsCourse?> = _selected.asStateFlow()
+
+        // Held here, not in the screen, so turning the phone doesn't close the file or video being viewed.
+        private val viewerState = MutableStateFlow<Viewer?>(null)
+        internal val viewer: StateFlow<Viewer?> = viewerState.asStateFlow()
+
+        internal fun view(viewer: Viewer?) {
+            viewerState.value = viewer
+        }
 
         @OptIn(ExperimentalCoroutinesApi::class)
         val content: StateFlow<Cached<CmsCourseContent>?> =
@@ -132,6 +153,7 @@ class CmsViewModel
         }
 
         fun close() {
+            viewerState.value = null
             _selected.value = null
         }
 

@@ -26,10 +26,12 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -211,6 +213,8 @@ fun VideoPlayer(
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
+    // Where playback was when the screen was last left, so turning the phone doesn't start the recording over.
+    var position by rememberSaveable(url) { mutableLongStateOf(0L) }
     val player =
         remember(url) {
             ExoPlayer
@@ -218,7 +222,7 @@ fun VideoPlayer(
                 .setMediaSourceFactory(DefaultMediaSourceFactory(OkHttpDataSource.Factory(client)))
                 .build()
                 .apply {
-                    setMediaItem(MediaItem.fromUri(url))
+                    setMediaItem(MediaItem.fromUri(url), position)
                     prepare()
                     playWhenReady = true
                 }
@@ -226,7 +230,10 @@ fun VideoPlayer(
     var failed by remember(url) { mutableStateOf(false) }
     var buffering by remember(url) { mutableStateOf(true) }
     // Audio would otherwise keep playing with the app in the background.
-    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { player.pause() }
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) {
+        player.pause()
+        position = player.currentPosition
+    }
     DisposableEffect(player) {
         val listener =
             object : Player.Listener {

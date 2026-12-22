@@ -113,19 +113,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import java.io.IOException
 
-/** What's open full-screen on top of the course. */
-private sealed interface Viewer {
-    data class Pdf(
-        val entity: DownloadEntity,
-        val title: String,
-    ) : Viewer
-
-    data class Video(
-        val url: String,
-        val title: String,
-    ) : Viewer
-}
-
 private const val LONG_DESCRIPTION = 200
 private const val BYTES_PER_KB = 1_000L
 private const val BYTES_PER_MB = 1_000_000L
@@ -139,7 +126,7 @@ fun CmsScreen(
 ) {
     val selected by viewModel.selected.collectAsStateWithLifecycle()
     val message by viewModel.message.collectAsStateWithLifecycle()
-    var viewer by remember { mutableStateOf<Viewer?>(null) }
+    val viewer by viewModel.viewer.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
     val showErrors = LocalShowErrors.current
     val scope = rememberCoroutineScope()
@@ -168,14 +155,14 @@ fun CmsScreen(
         val course = selected
         when {
             v != null -> {
-                BackHandler { viewer = null }
-                ViewerScreen(v, viewModel, onClose = { viewer = null })
+                BackHandler { viewModel.view(null) }
+                ViewerScreen(v, viewModel, onClose = { viewModel.view(null) })
             }
 
             course != null -> {
                 BackHandler { viewModel.close() }
                 screens.SaveableStateProvider("course-${course.seasonId}-${course.id}") {
-                    CourseScreen(course, viewModel, scope, onView = { viewer = it })
+                    CourseScreen(course, viewModel, scope, onView = viewModel::view)
                 }
             }
 
