@@ -62,6 +62,7 @@ import app.giuportal.core.ui.glass
 import app.giuportal.core.ui.glassTextFieldColors
 import app.giuportal.core.ui.theme.GiuTheme
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -102,30 +103,40 @@ class LoginViewModel
             _ui.value = LoginUi(busy = true)
             viewModelScope.launch {
                 val error =
-                    when (val result = auth.login(identity, password)) {
-                        LoginResult.Success -> {
-                            null
-                        }
-
-                        LoginResult.InvalidCredentials -> {
-                            "Wrong username or password."
-                        }
-
-                        LoginResult.PinMismatch -> {
-                            "The server's certificate didn't match. Someone may be intercepting this network. Nothing was sent."
-                        }
-
-                        is LoginResult.Refused -> {
-                            "Refused for safety: ${result.reason}"
-                        }
-
-                        is LoginResult.NetworkError -> {
-                            "Couldn't reach GIU. ${result.reason}"
-                        }
+                    try {
+                        describe(auth.login(identity, password))
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        // Saving the sign-in failed (Keystore, disk), or GIU sent a page that can't be read.
+                        "Couldn't finish signing in on this phone. Try again."
                     }
                 _ui.value = LoginUi(busy = false, error = error)
             }
         }
+
+        private fun describe(result: LoginResult): String? =
+            when (result) {
+                LoginResult.Success -> {
+                    null
+                }
+
+                LoginResult.InvalidCredentials -> {
+                    "Wrong username or password."
+                }
+
+                LoginResult.PinMismatch -> {
+                    "The server's certificate didn't match. Someone may be intercepting this network. Nothing was sent."
+                }
+
+                is LoginResult.Refused -> {
+                    "Refused for safety: ${result.reason}"
+                }
+
+                is LoginResult.NetworkError -> {
+                    "Couldn't reach GIU. ${result.reason}"
+                }
+            }
     }
 
 @Composable
