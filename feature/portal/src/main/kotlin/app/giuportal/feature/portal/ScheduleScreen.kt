@@ -961,7 +961,7 @@ private fun PeriodHeader(
             .border(gridLine())
             .padding(vertical = 6.dp)
             .semantics(mergeDescendants = true) {
-                contentDescription = "Period $period" + (time?.let { ", ${it.rangeLong()}" } ?: "")
+                contentDescription = "Slot $period" + (time?.let { ", ${it.rangeLong()}" } ?: "")
             },
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
@@ -1009,7 +1009,7 @@ private fun SessionCell(
     val tint: Color = if (today) c.signal.copy(alpha = TODAY_TINT_ALPHA) else Color.Transparent
     val first = sessions.firstOrNull()
     if (first == null) {
-        val free = day.getDisplayName(TextStyle.FULL, Locale.ENGLISH) + ", period $period, free"
+        val free = day.getDisplayName(TextStyle.FULL, Locale.ENGLISH) + ", slot $period, free"
         Box(
             modifier
                 .background(c.glassFill)
@@ -1024,7 +1024,7 @@ private fun SessionCell(
     val (accent, _) = kind.colors()
     val description =
         buildString {
-            append(day.getDisplayName(TextStyle.FULL, Locale.ENGLISH)).append(", period ").append(period)
+            append(day.getDisplayName(TextStyle.FULL, Locale.ENGLISH)).append(", slot ").append(period)
             time?.let { append(", ").append(it.rangeLong()) }
             append(". ").append(first.title).append(", ").append(kind.label)
             if (first.location.isNotBlank()) append(", room ").append(first.location)
@@ -1101,7 +1101,7 @@ private fun SessionSheet(
                     SessionKindTag(sessionKindOf(s.type.name))
                     val time = timings.slots.getOrNull(s.slot - 1)
                     val whenText =
-                        s.day.getDisplayName(TextStyle.FULL, Locale.ENGLISH) + ", period ${s.slot}" +
+                        s.day.getDisplayName(TextStyle.FULL, Locale.ENGLISH) + ", slot ${s.slot}" +
                             (time?.let { ", ${it.range()}" } ?: "")
                     DetailLine("When", whenText)
                     if (s.biweekly) DetailLine("Repeats", "Every other week")

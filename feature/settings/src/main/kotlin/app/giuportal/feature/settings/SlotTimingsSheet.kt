@@ -91,13 +91,13 @@ internal fun SlotTimingsSheet(
                         style = MaterialTheme.typography.titleLarge.tabular(),
                         modifier = Modifier.width(28.dp),
                     )
-                    TimeButton(s.start, "Period ${i + 1} starts") { picking = i to Edge.START }
+                    TimeButton(s.start, "Slot ${i + 1} starts") { picking = i to Edge.START }
                     Text("to", style = MaterialTheme.typography.bodyMedium, color = GiuTheme.colors.inkMuted)
-                    TimeButton(s.end, "Period ${i + 1} ends") { picking = i to Edge.END }
+                    TimeButton(s.end, "Slot ${i + 1} ends") { picking = i to Edge.END }
                 }
                 if (i in problems) {
                     Text(
-                        "Period ${i + 1} ends before it starts",
+                        "Slot ${i + 1} ends before it starts",
                         style = MaterialTheme.typography.bodySmall,
                         color = GiuTheme.colors.danger,
                     )
@@ -105,7 +105,7 @@ internal fun SlotTimingsSheet(
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 SecondaryButton(
-                    text = "Add a period",
+                    text = "Add a slot",
                     enabled = slots.size < MAX_PERIODS,
                     onClick = {
                         val start = slots.lastOrNull()?.end?.plusMinutes(DEFAULT_BREAK_MIN) ?: LocalTime.of(8, 30)

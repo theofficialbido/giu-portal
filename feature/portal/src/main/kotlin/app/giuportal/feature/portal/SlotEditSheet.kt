@@ -133,7 +133,7 @@ internal fun SlotEditSheet(
             MutedText(
                 listOfNotNull(
                     target.day.getDisplayName(TextStyle.FULL, Locale.ENGLISH),
-                    "period ${target.slot}",
+                    "slot ${target.slot}",
                     timeLabel,
                 ).joinToString(", "),
             )
