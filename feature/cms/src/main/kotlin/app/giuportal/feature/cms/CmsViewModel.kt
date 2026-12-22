@@ -79,6 +79,11 @@ class CmsViewModel
         val busy: StateFlow<Boolean> =
             busyCount.map { it > 0 }.stateIn(viewModelScope, SharingStarted.Eagerly, false)
 
+        private val _refreshError = MutableStateFlow<String?>(null)
+
+        /** Why the last refresh failed, or null: without it the pull pill says "Updated" over a failure. */
+        val refreshError: StateFlow<String?> = _refreshError.asStateFlow()
+
         private val _downloading = MutableStateFlow<Set<String>>(emptySet())
         val downloading: StateFlow<Set<String>> = _downloading.asStateFlow()
 
@@ -98,8 +103,16 @@ class CmsViewModel
 
         fun refreshList(): Unit =
             launchBusy(::refreshList) {
-                engine.sync(listOf(SyncTarget.CMS), manual = true, notify = false)
+                // The engine reports failures in its result instead of throwing.
+                val failure =
+                    engine
+                        .sync(listOf(SyncTarget.CMS), manual = true, notify = false)
+                        .errors[SyncTarget.CMS]
                 cms.syncSemesters()
+                if (failure != null) {
+                    _refreshError.value = failure
+                    _message.value = UiMessage("Couldn't update: $failure", retry = ::refreshList)
+                }
             }
 
         fun open(course: CmsCourse) {
@@ -187,11 +200,13 @@ class CmsViewModel
             block: suspend () -> Unit,
         ) {
             viewModelScope.launch {
+                if (busyCount.value == 0) _refreshError.value = null
                 busyCount.update { it + 1 }
                 try {
                     runCatching { block() }.onFailure {
-                        _message.value =
-                            UiMessage("Couldn't refresh. Check your connection and try again.", retry = retry)
+                        val text = "Couldn't refresh. Check your connection and try again."
+                        _refreshError.value = text
+                        _message.value = UiMessage(text, retry = retry)
                     }
                 } finally {
                     busyCount.update { it - 1 }

@@ -189,6 +189,7 @@ private fun CourseList(vm: CmsViewModel) {
     val home by vm.home.collectAsStateWithLifecycle()
     val semesters by vm.semesters.collectAsStateWithLifecycle()
     val busy by vm.busy.collectAsStateWithLifecycle()
+    val refreshError by vm.refreshError.collectAsStateWithLifecycle()
     val counts = home?.value?.unseenCounts.orEmpty()
     val active = home?.value?.courses.orEmpty()
     val updated = home?.fetchedAt ?: semesters?.fetchedAt
@@ -211,7 +212,7 @@ private fun CourseList(vm: CmsViewModel) {
 
     Column(Modifier.fillMaxSize()) {
         ScreenHeader("Courses", subtitle = updated?.let { "Updated ${relativeTime(it)}" })
-        RefreshableContent(busy, vm::refreshList, Modifier.fillMaxSize()) {
+        RefreshableContent(busy, vm::refreshList, Modifier.fillMaxSize(), error = refreshError) {
             when {
                 active.isEmpty() && older.isEmpty() && semesters == null && home == null -> {
                     LoadingRows()
@@ -405,6 +406,7 @@ private fun CourseScreen(
 ) {
     val content by vm.content.collectAsStateWithLifecycle()
     val busy by vm.busy.collectAsStateWithLifecycle()
+    val refreshError by vm.refreshError.collectAsStateWithLifecycle()
     val opened by vm.opened.collectAsStateWithLifecycle()
     val downloads by vm.downloads.collectAsStateWithLifecycle()
     val downloading by vm.downloading.collectAsStateWithLifecycle()
@@ -493,7 +495,7 @@ private fun CourseScreen(
                 )
             }
         }
-        RefreshableContent(busy, vm::refreshCourse, Modifier.fillMaxSize()) {
+        RefreshableContent(busy, vm::refreshCourse, Modifier.fillMaxSize(), error = refreshError) {
             when {
                 c == null && busy -> {
                     LoadingRows()
