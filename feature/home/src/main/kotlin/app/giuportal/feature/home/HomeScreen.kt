@@ -313,7 +313,7 @@ private fun Alerts(
     } else {
         status.errors.values.firstOrNull()?.let {
             Banner(
-                message = "Could not update: $it",
+                message = "Couldn't update: $it",
                 tone = Tone.Danger,
                 actionLabel = "Try again",
                 onAction = onRetry,
