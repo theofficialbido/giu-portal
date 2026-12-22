@@ -158,6 +158,8 @@ class Reminders
                         s.notify,
                         LocalDateTime.now(),
                     )
+                // The new plan starts from now and takes over the alarm: post what that alarm was still to post.
+                remindOverdue(store.read(), s)
                 store.write(plan)
                 cleared = false
                 armNext(plan)
@@ -169,7 +171,7 @@ class Reminders
                 if (!settings.settings.first().wantsReminders()) return@withLock
                 val now = System.currentTimeMillis()
                 val plan = store.read()
-                val due = plan.filter { it.at <= now + EARLY_MS && it.at > now - STALE_MS }
+                val due = plan.due(now + EARLY_MS, now)
                 if (due.isNotEmpty()) notifier.remind(due)
                 val rest = plan.filter { it.at > now + EARLY_MS }
                 // Arm first: if saving fails (Keystore hiccup, disk full) the next reminder must still be scheduled.
@@ -180,8 +182,30 @@ class Reminders
         /** After a reboot or an app update (alarms don't survive either). */
         suspend fun rearm() =
             mutex.withLock {
-                if (settings.settings.first().wantsReminders()) armNext(store.read())
+                val s = settings.settings.first()
+                if (!s.wantsReminders()) return@withLock
+                val plan = store.read()
+                armNext(plan)
+                if (remindOverdue(plan, s)) {
+                    val now = System.currentTimeMillis()
+                    runCatching { store.write(plan.filter { it.at > now }) }
+                        .onFailure { Timber.w(it, "Couldn't save the reminder plan") }
+                }
             }
+
+        /** Posts what came due in [plan] without its alarm having fired yet (they run late). True if anything was. */
+        private fun remindOverdue(
+            plan: List<PlannedReminder>,
+            s: AppSettings,
+        ): Boolean {
+            val now = System.currentTimeMillis()
+            val due =
+                plan.due(now, now).filter {
+                    if (it.kind == ReminderKind.CLASS) s.notify.classReminders else s.notify.examReminders
+                }
+            if (due.isNotEmpty()) notifier.remind(due)
+            return due.isNotEmpty()
+        }
 
         private fun armNext(plan: List<PlannedReminder>) {
             val next = plan.filter { it.at > System.currentTimeMillis() }.minByOrNull { it.at }
@@ -210,11 +234,17 @@ class Reminders
             const val ACTION_FIRE = "app.giuportal.action.REMINDER"
             private const val DEBOUNCE_MS = 500L
             private const val EARLY_MS = 60_000L
-
-            /** A reminder more than 20 minutes late (phone was off) is dropped rather than posted. */
-            private const val STALE_MS = 20 * 60_000L
         }
     }
+
+/** A reminder more than 20 minutes late (phone was off) is dropped rather than posted. */
+private const val STALE_MS = 20 * 60_000L
+
+/** The reminders due by [until] that aren't too old at [now] to be worth posting. */
+internal fun List<PlannedReminder>.due(
+    until: Long,
+    now: Long,
+): List<PlannedReminder> = filter { it.at <= until && it.at > now - STALE_MS }
 
 /** Not exported: receives its own alarm (explicit intent) and the system's boot / package-replaced broadcasts. */
 @AndroidEntryPoint

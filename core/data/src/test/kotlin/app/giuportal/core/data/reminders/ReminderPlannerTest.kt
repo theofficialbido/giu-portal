@@ -107,6 +107,14 @@ class ReminderPlannerTest {
     }
 
     @Test
+    fun `a late reminder is still due for 20 minutes`() {
+        val minute = 60_000L
+        val now = 100 * minute
+        val reminders = listOf(79, 81, 100, 101).map { PlannedReminder(it * minute, ReminderKind.CLASS, "$it", "", it) }
+        assertThat(reminders.due(now, now).map { it.id }).containsExactly(81, 100).inOrder()
+    }
+
+    @Test
     fun `nothing is planned when both kinds are off`() {
         assertThat(plan(ScheduleData(listOf(lecture)), NotificationPrefs())).isEmpty()
     }
