@@ -253,6 +253,19 @@ class PortalParsersTest {
     }
 
     @Test
+    fun `ungraded items are listed, and a decimal comma is read`() {
+        val html =
+            "<html><body><table><tr><th>Quiz/Assignment</th><th>Element Name</th><th>Grade</th></tr>" +
+                "<tr><td>Quiz</td><td>Quiz 1</td><td>8,5 / 10</td></tr>" +
+                "<tr><td>Quiz</td><td>Quiz 2</td><td></td></tr>" +
+                "<tr><td>Quiz</td><td></td><td></td></tr>" +
+                "<tr><td colspan=\"3\">1 2 3</td></tr></table></body></html>"
+        assertThat(GradesParser.parse(html, base).items.map { Triple(it.name, it.score, it.outOf) })
+            .containsExactly(Triple("Quiz · Quiz 1", "8.5", "10"), Triple("Quiz · Quiz 2", "", ""))
+            .inOrder()
+    }
+
+    @Test
     fun `midterm results are read apart from the course's grades`() {
         val html =
             "<html><body>" +

@@ -530,8 +530,8 @@ data class GradesPage(
 )
 
 object GradesParser {
-    /** "8.5 / 10", or "/ 10" while an item isn't graded yet (score stays empty). */
-    private val FRACTION = Regex("""^\s*([\d.]*)\s*/\s*([\d.]+)\s*$""")
+    /** "8.5 / 10" (or "8,5 / 10"), or "/ 10" while an item isn't graded yet (score stays empty). */
+    private val FRACTION = Regex("""^\s*([\d.,]*)\s*/\s*([\d.,]+)\s*$""")
     private val MIDTERM = Regex("""mid[\s\-_]*term""", RegexOption.IGNORE_CASE)
     private val HEADING = Regex("""h[1-6]""")
     private val PERCENT = Regex("""^\s*(\d+(?:[.,]\d+)?)\s*%?\s*$""")
@@ -563,10 +563,14 @@ object GradesParser {
                             .distinct()
                             .joinToString(" · ")
                     val raw = t.cell(row, gradeCol, Untrusted.SHORT)
-                    if (name.isBlank() || raw.isBlank()) return@mapNotNull null
+                    // No grade in it yet: listed as pending, but only for a full row that names its item (not a pager).
+                    val item = t.cell(row, nameCol, Untrusted.SHORT)
+                    val nothing = raw.isBlank() && (item.isBlank() || row.size < t.headers.size)
+                    if (name.isBlank() || nothing) return@mapNotNull null
                     val frac = FRACTION.find(raw)
                     if (frac != null) {
-                        GradeItem(name, frac.groupValues[1], frac.groupValues[2])
+                        val (score, outOf) = frac.destructured
+                        GradeItem(name, score.replace(',', '.'), outOf.replace(',', '.'))
                     } else {
                         GradeItem(name, raw, t.cell(row, outOfCol, Untrusted.SHORT))
                     }
