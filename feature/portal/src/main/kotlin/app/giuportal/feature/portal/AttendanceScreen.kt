@@ -97,7 +97,7 @@ fun AttendanceScreen(
             error = error,
         ) {
             if (courses.isEmpty()) {
-                SectionEmpty(chrome)
+                SectionEmpty(chrome, pending = cached == null)
             } else {
                 LazyColumn(
                     Modifier.fillMaxSize(),

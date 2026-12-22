@@ -72,14 +72,10 @@ internal fun NotificationsView(
     vm: PortalViewModel,
     chrome: SectionChrome,
 ) {
-    val all =
-        vm.notifications
-            .collectAsStateWithLifecycle()
-            .value
-            ?.value
-            .orEmpty()
+    val cached = vm.notifications.collectAsStateWithLifecycle().value
+    val all = cached?.value.orEmpty()
     val marks by vm.notificationMarks.collectAsStateWithLifecycle()
-    if (all.isEmpty()) return SectionEmpty(chrome)
+    if (all.isEmpty()) return SectionEmpty(chrome, pending = cached == null)
 
     val feedback = rememberFeedback()
     val haptics = rememberHaptics()
