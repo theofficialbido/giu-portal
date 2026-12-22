@@ -22,6 +22,7 @@ import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.DragHandle
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.KeyboardArrowUp
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -426,7 +427,11 @@ fun SelectionBar(
                     style = MaterialTheme.typography.titleMedium,
                     modifier = Modifier.weight(1f),
                 )
-                if (onSelectAll != null) TextButton(onClick = onSelectAll) { Text("Select all") }
+                if (onSelectAll != null) {
+                    // The accent itself is too pale to read as text in light mode.
+                    val colors = ButtonDefaults.textButtonColors(contentColor = GiuTheme.colors.signalText)
+                    TextButton(onClick = onSelectAll, colors = colors) { Text("Select all") }
+                }
             }
             Row(
                 Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, bottom = 8.dp),

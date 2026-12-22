@@ -361,7 +361,7 @@ fun GlassIconButton(
     contentDescription: String?,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    tint: Color = MaterialTheme.colorScheme.primary,
+    tint: Color = GiuTheme.colors.signalText,
     badge: Int? = null,
 ) {
     // The 48dp box takes the click (so the touch target really is 48dp) and merges the badge into the button's label.

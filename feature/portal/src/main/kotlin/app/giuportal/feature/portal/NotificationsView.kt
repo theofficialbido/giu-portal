@@ -17,6 +17,8 @@ import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.RadioButtonUnchecked
 import androidx.compose.material.icons.outlined.Restore
 import androidx.compose.material.icons.outlined.VisibilityOff
+import androidx.compose.material3.ButtonColors
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -216,6 +218,7 @@ internal fun NotificationsView(
             },
             confirmButton = {
                 TextButton(
+                    colors = accentTextButtonColors(),
                     onClick = {
                         hide(ids)
                         selectedIds = emptyList()
@@ -223,7 +226,9 @@ internal fun NotificationsView(
                     },
                 ) { Text("Hide") }
             },
-            dismissButton = { TextButton(onClick = { confirmHide = null }) { Text("Cancel") } },
+            dismissButton = {
+                TextButton(onClick = { confirmHide = null }, colors = accentTextButtonColors()) { Text("Cancel") }
+            },
         )
     }
 }
@@ -250,11 +255,13 @@ private fun NotificationSummary(
             style = MaterialTheme.typography.titleMedium,
             modifier = Modifier.weight(1f),
         )
-        if (!inHidden && unreadCount > 0) TextButton(onClick = onMarkAllRead) { Text("Mark all read") }
+        if (!inHidden && unreadCount > 0) {
+            TextButton(onClick = onMarkAllRead, colors = accentTextButtonColors()) { Text("Mark all read") }
+        }
         if (inHidden) {
-            TextButton(onClick = onToggleHidden) { Text("Back to list") }
+            TextButton(onClick = onToggleHidden, colors = accentTextButtonColors()) { Text("Back to list") }
         } else if (hiddenCount > 0) {
-            TextButton(onClick = onToggleHidden) { Text("Hidden ($hiddenCount)") }
+            TextButton(onClick = onToggleHidden, colors = accentTextButtonColors()) { Text("Hidden ($hiddenCount)") }
         }
     }
 }
@@ -387,3 +394,8 @@ private fun NotificationRow(
         )
     }
 }
+
+/** Text buttons in the accent's readable shade: the accent itself is too pale as text in light mode. */
+@Composable
+private fun accentTextButtonColors(): ButtonColors =
+    ButtonDefaults.textButtonColors(contentColor = GiuTheme.colors.signalText)

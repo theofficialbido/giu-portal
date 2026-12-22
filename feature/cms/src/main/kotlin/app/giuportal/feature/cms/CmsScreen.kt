@@ -42,6 +42,7 @@ import androidx.compose.material.icons.outlined.PlaylistAddCheck
 import androidx.compose.material.icons.outlined.School
 import androidx.compose.material.icons.outlined.SwapVert
 import androidx.compose.material.icons.outlined.Visibility
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -386,7 +387,8 @@ private fun ReorderToggle(
     on: Boolean,
     onToggle: () -> Unit,
 ) {
-    TextButton(onClick = onToggle) {
+    val colors = ButtonDefaults.textButtonColors(contentColor = GiuTheme.colors.signalText)
+    TextButton(onClick = onToggle, colors = colors) {
         Icon(if (on) Icons.Outlined.Check else Icons.Outlined.SwapVert, null, Modifier.size(18.dp))
         Spacer(Modifier.width(4.dp))
         Text(if (on) "Done" else "Reorder")
