@@ -8,6 +8,7 @@ import java.io.File
 import java.io.FileOutputStream
 import java.security.GeneralSecurityException
 import java.security.UnrecoverableKeyException
+import javax.crypto.AEADBadTagException
 import javax.crypto.Cipher
 import javax.crypto.SecretKey
 
@@ -70,6 +71,15 @@ class VaultSecrets(
             }
     }
 }
+
+/**
+ * True when this failure to open the vault is final: its key is gone, or the file is damaged. Any other Keystore error
+ * (busy, timed out) can pass, and the vault may well open on the next try.
+ */
+fun Throwable.isVaultLost(): Boolean =
+    this is KeyPermanentlyInvalidatedException || this is AEADBadTagException || this is CorruptSealException ||
+        // How older Android versions report an invalidated key.
+        (this is UnrecoverableKeyException && cause is KeyPermanentlyInvalidatedException)
 
 enum class Protection(
     internal val code: Byte,
@@ -183,7 +193,7 @@ class VaultStore(
         try {
             VaultSecrets.decode(plain)
         } catch (e: java.io.IOException) {
-            throw GeneralSecurityException("corrupt vault", e)
+            throw CorruptSealException("corrupt vault", e)
         } finally {
             plain.fill(0)
         }

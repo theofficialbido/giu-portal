@@ -8,6 +8,8 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.File
 import java.security.GeneralSecurityException
+import java.security.InvalidKeyException
+import javax.crypto.IllegalBlockSizeException
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 
@@ -121,6 +123,24 @@ class VaultStoreTest {
         keys.invalidated += KeyAliases.VAULT_USER
         assertThrows(KeyPermanentlyInvalidatedException::class.java) { store.userEncryptCipher() }
         assertThat(keys.keys).containsKey(KeyAliases.VAULT_USER)
+    }
+
+    @Test
+    fun `only a missing key or a damaged vault is final`() {
+        store.storeDevice(secrets())
+        val sealed = file.readBytes()
+
+        fun failure() = runCatching { store.openDevice() }.exceptionOrNull()!!
+        file.writeBytes(sealed.copyOf(10))
+        assertThat(failure().isVaultLost()).isTrue()
+        file.writeBytes(sealed.copyOf().also { it[it.size - 1] = (it[it.size - 1] + 1).toByte() })
+        assertThat(failure().isVaultLost()).isTrue()
+        file.writeBytes(sealed)
+        keys.delete(KeyAliases.VAULT_DEVICE)
+        assertThat(failure().isVaultLost()).isTrue()
+
+        assertThat(IllegalBlockSizeException("Keystore operation failed").isVaultLost()).isFalse()
+        assertThat(InvalidKeyException("Keystore busy").isVaultLost()).isFalse()
     }
 
     @Test

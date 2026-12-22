@@ -6,6 +6,12 @@ import javax.crypto.Cipher
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
+/** The sealed data itself is damaged: no key will ever open it. */
+class CorruptSealException(
+    message: String,
+    cause: Throwable? = null,
+) : GeneralSecurityException(message, cause)
+
 /**
  * AES-GCM with a Keystore-generated IV. Sealed format: `[ivLength:1][iv][ciphertext+tag]`. [aad] binds the ciphertext to
  * its context (file header, purpose), so a blob can't be moved to a different slot and still decrypt.
@@ -39,11 +45,11 @@ object AesGcm {
         key: SecretKey,
         sealed: ByteArray,
     ): Cipher {
-        val ivLength = sealed.firstOrNull()?.toInt() ?: throw GeneralSecurityException("empty blob")
+        val ivLength = sealed.firstOrNull()?.toInt() ?: throw CorruptSealException("empty blob")
         if (ivLength !in MIN_IV..MAX_IV ||
             sealed.size < 1 + ivLength + TAG_BITS / 8
         ) {
-            throw GeneralSecurityException("bad blob")
+            throw CorruptSealException("bad blob")
         }
         return Cipher.getInstance(TRANSFORMATION).apply {
             init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(TAG_BITS, sealed, 1, ivLength))
