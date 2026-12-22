@@ -860,7 +860,7 @@ private fun NicknameField(
     saved: String,
     onSave: (String) -> Unit,
 ) {
-    var name by remember(saved) { mutableStateOf(saved) }
+    var name by rememberSaveable(saved) { mutableStateOf(saved) }
     val changed = name.trim() != saved
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         OutlinedTextField(
@@ -883,7 +883,7 @@ private fun WebmailField(
     saved: String,
     onSave: (String) -> Unit,
 ) {
-    var mail by remember(saved) { mutableStateOf(saved) }
+    var mail by rememberSaveable(saved) { mutableStateOf(saved) }
     val trimmed = mail.trim()
     val valid = trimmed.startsWith("https://") && trimmed.length < MAX_URL_LENGTH
     val changed = trimmed != saved
