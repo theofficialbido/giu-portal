@@ -122,6 +122,8 @@ private val CARD_GAP = 12.dp
 @Composable
 fun CmsScreen(
     modifier: Modifier = Modifier,
+    /** False while the pager has this tab built but off screen, or the menu covers it: Back isn't ours then. */
+    active: Boolean = true,
     viewModel: CmsViewModel = hiltViewModel(),
 ) {
     val selected by viewModel.selected.collectAsStateWithLifecycle()
@@ -155,12 +157,12 @@ fun CmsScreen(
         val course = selected
         when {
             v != null -> {
-                BackHandler { viewModel.view(null) }
+                BackHandler(enabled = active) { viewModel.view(null) }
                 ViewerScreen(v, viewModel, onClose = { viewModel.view(null) })
             }
 
             course != null -> {
-                BackHandler { viewModel.close() }
+                BackHandler(enabled = active) { viewModel.close() }
                 screens.SaveableStateProvider("course-${course.seasonId}-${course.id}") {
                     CourseScreen(course, viewModel, scope, onView = viewModel::view)
                 }

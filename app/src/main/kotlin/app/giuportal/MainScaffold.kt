@@ -411,7 +411,10 @@ fun MainScaffold(
                                             }
 
                                             Tab.CMS -> {
-                                                CmsScreen(tabModifier)
+                                                CmsScreen(
+                                                    tabModifier,
+                                                    active = pager.settledPage == Tab.CMS.ordinal && !drawer.isOpen,
+                                                )
                                             }
                                         }
                                     }
