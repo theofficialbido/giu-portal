@@ -139,7 +139,10 @@ fun LockScreen(
             }
 
             is AuthResult.Error -> {
-                error = "Couldn't verify it's you. ${result.message}".trim()
+                // With the screen lock removed, Unlock can never work: say what to set up, or offer to start over.
+                val missing = BiometricGate.availability(activity)
+                error = missing ?: "Couldn't verify it's you. ${result.message}".trim()
+                if (missing != null) canReset = true
             }
         }
     }
