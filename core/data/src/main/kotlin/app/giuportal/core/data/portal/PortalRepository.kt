@@ -93,6 +93,7 @@ private val MENU_MAX_AGE = Duration.ofDays(7)
 /** Longer than one sync of every section takes; short enough that the next refresh reads the home page again. */
 private val EMPTY_MENU_RETRY = Duration.ofMinutes(2)
 private const val MAX_TRANSCRIPT_YEARS = 6
+private val YEAR_MAX_AGE = Duration.ofDays(7)
 private val YEAR = Regex("""\d{4}""")
 
 @Singleton
@@ -247,29 +248,47 @@ class PortalRepository
                     value.isNotBlank() && start in (thisYear - MAX_TRANSCRIPT_YEARS)..thisYear
                 }
             val starts = years.associate { (value, label) -> value to (YEAR.find(label)?.value?.toIntOrNull() ?: 0) }
-            val latest = starts.values.maxOrNull()
-            // Finished years don't change: reuse their cached page and refetch only the newest year (or any not cached).
+            val recent =
+                starts.values
+                    .distinct()
+                    .sortedDescending()
+                    .take(2)
+            // Finished years rarely change (a resit, a late grade): their cached page is reused for a while. The newest
+            // two are always read, since last year's grades can still arrive once a new year has started.
             var fresh: String? = first // the page as first loaded; each postback needs an untouched one
             val pages =
                 years.mapNotNull { (value, _) ->
                     val key = "${Keys.of(PortalSection.TRANSCRIPT)}:year:$value"
-                    if (starts[value] != latest) {
-                        cache.get(key, Transcript.serializer())?.value?.let { return@mapNotNull it }
+                    val cached = cache.get(key, Transcript.serializer())
+                    if (cached != null &&
+                        starts[value] !in recent &&
+                        Duration.between(cached.fetchedAt, Instant.now()) < YEAR_MAX_AGE
+                    ) {
+                        return@mapNotNull value to cached.value
                     }
                     val source = fresh ?: html(url)
                     fresh = null
-                    val form = AspNetForm.parse(Pages.parse(source, url)) ?: return@mapNotNull null
+                    val form =
+                        AspNetForm.parse(Pages.parse(source, url))
+                            ?: return@mapNotNull cached?.let { value to it.value }
                     val page =
                         TranscriptParser.parse(
                             post(form.action, form.postBack(select, overrides = mapOf(select to value))),
                             url,
                         )
                     if (page.semesters.isNotEmpty()) cache.put(key, Transcript.serializer(), page)
-                    page
+                    value to (cached?.value?.takeIf { page.semesters.isEmpty() } ?: page)
                 }
             return Transcript(
-                semesters = pages.flatMap { it.semesters },
-                cumulativeGpa = pages.lastOrNull { it.cumulativeGpa.isNotBlank() }?.cumulativeGpa.orEmpty(),
+                semesters = pages.flatMap { it.second.semesters },
+                // The newest year's, whichever way round the portal lists them.
+                cumulativeGpa =
+                    pages
+                        .filter { it.second.cumulativeGpa.isNotBlank() }
+                        .maxByOrNull { starts[it.first] ?: 0 }
+                        ?.second
+                        ?.cumulativeGpa
+                        .orEmpty(),
             )
         }
 
