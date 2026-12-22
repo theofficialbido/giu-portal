@@ -62,6 +62,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -159,6 +160,9 @@ fun CmsScreen(
         if (result == SnackbarResult.ActionPerformed) m.retry?.invoke()
     }
 
+    // Each level keeps its scroll position and what was expanded while another covers it.
+    val screens = rememberSaveableStateHolder()
+
     Box(modifier.fillMaxSize()) {
         val v = viewer
         val course = selected
@@ -170,11 +174,13 @@ fun CmsScreen(
 
             course != null -> {
                 BackHandler { viewModel.close() }
-                CourseScreen(course, viewModel, scope, onView = { viewer = it })
+                screens.SaveableStateProvider("course-${course.seasonId}-${course.id}") {
+                    CourseScreen(course, viewModel, scope, onView = { viewer = it })
+                }
             }
 
             else -> {
-                CourseList(viewModel)
+                screens.SaveableStateProvider("list") { CourseList(viewModel) }
             }
         }
         SnackbarHost(
