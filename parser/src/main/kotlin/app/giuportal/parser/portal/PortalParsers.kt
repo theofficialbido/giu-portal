@@ -785,9 +785,13 @@ object TranscriptParser {
 object FinancialsParser {
     private val PAYMENT_ORDER = Regex("(?i)(installment|payment)$")
 
-    // A whole word, then a number that starts with a digit: not "Overdue 3 items", not "balance." (a full stop).
+    // A whole word, then a number that starts with a digit: not "Overdue 3 items", not "balance." (a full stop), and
+    // not a date ("Due 1/3/2025").
     private val BALANCE =
-        Regex("""(?i)(?:total\s+)?\b(?:balance|due|outstanding)\s*:?\s*([-+]?\d[\d.,]*\s*(?:EGP|LE|EUR|€)?)""")
+        Regex(
+            """(?i)(?:total\s+)?\b(?:balance|due|outstanding)\s*:?\s*""" +
+                """([-+]?\d[\d.,]*+(?!\s*[/\-]\s*\d)\s*(?:EGP|LE|EUR|€)?)""",
+        )
 
     fun parse(
         html: String,
@@ -814,10 +818,9 @@ object FinancialsParser {
                     }
                 }
         val balance =
-            BALANCE
-                .find(
-                    Untrusted.text(doc.body().text(), Untrusted.LONG),
-                )?.groupValues
+            balanceTexts(doc)
+                .firstNotNullOfOrNull { BALANCE.find(it) }
+                ?.groupValues
                 ?.get(1)
                 ?.trim()
                 .orEmpty()
@@ -836,6 +839,20 @@ object FinancialsParser {
             }
         return Financials((items + orders).take(MAX_ITEMS), Untrusted.text(balance, 40))
     }
+
+    /**
+     * The page's text outside its data tables, then each table row by itself: read as one text, a "Balance" header is
+     * followed by the first row's number.
+     */
+    private fun balanceTexts(doc: Document): List<String> {
+        val outside = doc.body().clone()
+        outside.select(DATA_TABLE).remove()
+        val rows = doc.select(DATA_TABLE).flatMap { it.select("tr") }
+        return (listOf(outside) + rows).map { Untrusted.text(it, Untrusted.LONG) }
+    }
+
+    /** A table with no table inside it; the others only lay the page out. */
+    private const val DATA_TABLE = "table:not(:has(table))"
 }
 
 object EvaluationParser {
