@@ -270,6 +270,16 @@ class PortalParsersTest {
     }
 
     @Test
+    fun `a negated attendance status is an absence`() {
+        listOf("Not attended", "Unexcused", "Absent (unexcused)", "Excuse not accepted", "Not present").forEach {
+            assertWithMessage(it).that(AttendanceParser.status(it)).isEqualTo(AttendanceStatus.ABSENT)
+        }
+        assertThat(AttendanceParser.status("Absent (Excused)")).isEqualTo(AttendanceStatus.EXCUSED)
+        assertThat(AttendanceParser.status("Excuse accepted")).isEqualTo(AttendanceStatus.EXCUSED)
+        assertThat(AttendanceParser.status("Attended")).isEqualTo(AttendanceStatus.ATTENDED)
+    }
+
+    @Test
     fun `transcript`() {
         val t = TranscriptParser.parse(fixture("transcript"), base)
         assertThat(t.semesters.map { it.title }).containsExactly("Winter 2024", "Spring 2025").inOrder()

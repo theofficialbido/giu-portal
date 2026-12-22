@@ -613,6 +613,8 @@ data class AttendancePage(
 object AttendanceParser {
     private val SESSION_TYPE = Regex("""(?i)\b(Lecture|Tutorial|Lab|Practical|Project)\b""")
     private val SLOT = Regex("""(?i)\bSlot\s*(\d{1,2})\b""")
+    private val EXCUSE_REFUSED = Regex("""\bun-?excus|\bnot\s+(?:excus|accepted)|\bno\s+excuse|\breject""")
+    private val NOT_THERE = Regex("""\bnot\s+(?:attend|present)|\bunattended""")
 
     /** The legend under GIU's absence report. */
     internal fun levelName(level: String): String =
@@ -685,8 +687,9 @@ object AttendanceParser {
     internal fun status(text: String): AttendanceStatus {
         val t = text.lowercase()
         return when {
+            EXCUSE_REFUSED.containsMatchIn(t) -> AttendanceStatus.ABSENT
             "excus" in t || "accepted" in t -> AttendanceStatus.EXCUSED
-            "absent" in t || t == "a" || t == "x" -> AttendanceStatus.ABSENT
+            "absent" in t || NOT_THERE.containsMatchIn(t) || t == "a" || t == "x" -> AttendanceStatus.ABSENT
             "attend" in t || "present" in t || t == "p" || t == "✓" -> AttendanceStatus.ATTENDED
             else -> AttendanceStatus.UNKNOWN
         }
