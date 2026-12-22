@@ -70,6 +70,8 @@ class AuthRepository
         suspend fun login(
             identity: String,
             password: CharArray,
+            /** The release notes a new sign-in counts as read: someone new has nothing to catch up on. */
+            whatsNewVersion: Int = 0,
         ): LoginResult =
             withContext(Dispatchers.Default) {
                 // GIU accounts live in the GIUAS domain: a bare "name" means GIUAS\name. Anything with a
@@ -103,7 +105,13 @@ class AuthRepository
                         val secrets = VaultSecrets(user, domain, ntHash.copyOf(), dbKey)
                         session.discardStaleDatabase()
                         vault.storeDevice(secrets)
-                        settings.update { it.copy(appLock = false, backgroundSync = false) }
+                        settings.update {
+                            it.copy(
+                                appLock = false,
+                                backgroundSync = false,
+                                whatsNewSeen = maxOf(it.whatsNewSeen, whatsNewVersion),
+                            )
+                        }
                         session.unlock(secrets)
                     }
                     result

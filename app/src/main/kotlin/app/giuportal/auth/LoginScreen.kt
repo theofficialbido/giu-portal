@@ -58,6 +58,7 @@ import app.giuportal.core.ui.GlassFieldShape
 import app.giuportal.core.ui.PrimaryButton
 import app.giuportal.core.ui.SecondaryButton
 import app.giuportal.core.ui.Tone
+import app.giuportal.core.ui.WhatsNew
 import app.giuportal.core.ui.glass
 import app.giuportal.core.ui.glassTextFieldColors
 import app.giuportal.core.ui.theme.GiuTheme
@@ -104,7 +105,7 @@ class LoginViewModel
             viewModelScope.launch {
                 val error =
                     try {
-                        describe(auth.login(identity, password))
+                        describe(auth.login(identity, password, WhatsNew.VERSION))
                     } catch (e: CancellationException) {
                         throw e
                     } catch (_: Exception) {
