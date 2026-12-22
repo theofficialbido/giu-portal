@@ -14,6 +14,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TimePicker
 import androidx.compose.material3.TimePickerDefaults
+import androidx.compose.material3.TimePickerLayoutType
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -172,7 +173,8 @@ private fun TimeDialog(
             PrimaryButton(text = "OK", onClick = { onPick(LocalTime.of(state.hour, state.minute)) })
         },
         dismissButton = { SecondaryButton(text = "Cancel", onClick = onDismiss) },
-        text = { TimePicker(state, colors = glassTimePickerColors()) },
+        // The side-by-side landscape layout is wider than the dialog and gets clipped.
+        text = { TimePicker(state, colors = glassTimePickerColors(), layoutType = TimePickerLayoutType.Vertical) },
     )
 }
 

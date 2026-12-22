@@ -16,8 +16,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.BasicAlertDialog
@@ -194,7 +196,10 @@ fun GlassDialog(
                 }
                 text?.let {
                     ProvideTextStyle(MaterialTheme.typography.bodyMedium.copy(color = GiuTheme.colors.inkMuted)) {
-                        Box(Modifier.fillMaxWidth()) { it() }
+                        // Scrolls so a long text or large font can't push the buttons off the screen.
+                        Box(Modifier.weight(1f, fill = false).fillMaxWidth().verticalScroll(rememberScrollState())) {
+                            it()
+                        }
                     }
                 }
                 Row(
