@@ -1,7 +1,10 @@
 package app.giuportal.feature.settings
 
 import android.Manifest
+import android.content.Intent
+import android.content.pm.PackageManager
 import android.os.Build
+import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -57,8 +60,12 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.core.app.ActivityCompat
+import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.giuportal.core.data.settings.AppSettings
 import app.giuportal.core.data.settings.NotificationPrefs
@@ -149,10 +156,37 @@ fun SettingsScreen(
     var open by rememberSaveable { mutableStateOf(Open.None) }
     var confirmWipe by remember { mutableStateOf(false) }
     var confirmSync by remember { mutableStateOf(false) }
+
+    // What Android allows, re-read on return from its settings: the app's own switch alone can't post anything.
+    fun allowedByAndroid() = NotificationManagerCompat.from(context).areNotificationsEnabled()
+    var notificationsAllowed by remember { mutableStateOf(allowedByAndroid()) }
+    LifecycleResumeEffect(Unit) {
+        notificationsAllowed = allowedByAndroid()
+        onPauseOrDispose { }
+    }
+    val notificationsOn = settings.notifications && notificationsAllowed
+
+    /** The way back once Android no longer shows its permission dialog. */
+    fun openNotificationSettings() {
+        viewModel.setNotifications(true)
+        context.startActivity(
+            Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName),
+        )
+    }
+
     val notificationPermission =
         rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+            notificationsAllowed = allowedByAndroid()
             viewModel.setNotifications(granted)
-            if (!granted) viewModel.showMessage("Notifications stay off because Android denied the permission.")
+            if (!granted) {
+                viewModel.showMessage("Notifications stay off because Android denied the permission.")
+                val activity = context.findActivity()
+                val permission = Manifest.permission.POST_NOTIFICATIONS
+                if (activity != null && !ActivityCompat.shouldShowRequestPermissionRationale(activity, permission)) {
+                    openNotificationSettings()
+                }
+            }
         }
 
     LaunchedEffect(message) {
@@ -166,17 +200,27 @@ fun SettingsScreen(
 
     /** Turning notifications on asks Android for the permission first (Android 13+). */
     fun setNotifications(enable: Boolean) {
-        if (enable && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
-        } else {
-            viewModel.setNotifications(enable)
+        when {
+            !enable || allowedByAndroid() -> {
+                viewModel.setNotifications(enable)
+            }
+
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
+                PackageManager.PERMISSION_GRANTED -> {
+                notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+            }
+
+            else -> {
+                openNotificationSettings()
+            }
         }
     }
 
     /** A reminder switch also turns notifications on when they are off. */
     fun setReminder(transform: (NotificationPrefs) -> NotificationPrefs) {
         viewModel.setNotify(transform)
-        if (!settings.notifications) setNotifications(true)
+        if (!notificationsOn) setNotifications(true)
     }
 
     /** Runs a BiometricPrompt (with [cipher] if given) and hands the authenticated cipher to [then]. */
@@ -262,6 +306,7 @@ fun SettingsScreen(
                 } else {
                     AccountSections(
                         settings = settings,
+                        notificationsOn = notificationsOn,
                         keyLocation = keyLocation,
                         onOpen = { open = it },
                         onAppLockChange = ::onAppLockChange,
@@ -430,6 +475,8 @@ fun SettingsScreen(
 @Composable
 private fun AccountSections(
     settings: AppSettings,
+    /** The app's switch and Android's permission together. */
+    notificationsOn: Boolean,
     keyLocation: String,
     onOpen: (Open) -> Unit,
     onAppLockChange: (Boolean) -> Unit,
@@ -467,11 +514,11 @@ private fun AccountSections(
         SwitchSettingRow(
             Icons.Rounded.Notifications,
             "Notifications",
-            settings.notifications,
+            notificationsOn,
             { enable -> onNotifications(enable) },
             onInfo = { onOpen(Open.NotificationsInfo) },
         )
-        if (settings.notifications) {
+        if (notificationsOn) {
             SettingRow(
                 Icons.Rounded.NotificationsActive,
                 "Alert me about",
@@ -480,7 +527,7 @@ private fun AccountSections(
             )
         }
         val n = settings.notify
-        val classOn = n.classReminders && settings.notifications
+        val classOn = n.classReminders && notificationsOn
         SwitchSettingRow(
             Icons.Rounded.Alarm,
             "Class reminders",
@@ -495,7 +542,7 @@ private fun AccountSections(
                 onClick = { onOpen(Open.ClassReminders) },
             )
         }
-        val examOn = n.examReminders && settings.notifications
+        val examOn = n.examReminders && notificationsOn
         SwitchSettingRow(
             Icons.Rounded.Event,
             "Exam reminders",
