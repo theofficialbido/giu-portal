@@ -179,6 +179,7 @@ class PortalParsersTest {
         assertThat(exam.date).isEqualTo(LocalDate.of(2026, 11, 28))
         assertThat(exam.start).isEqualTo(LocalTime.of(9, 0))
         assertThat(exam.end).isEqualTo(LocalTime.of(11, 0))
+        assertThat(exam.dateText).isNotEmpty() // or its list passes for one cached by the older parser
         assertThat(exam.hall).isEqualTo("H12")
         assertThat(exam.seat).isEqualTo("33")
     }

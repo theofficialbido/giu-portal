@@ -467,15 +467,21 @@ object ExamsParser {
         if (strict && name.isEmpty()) return null
         val clean = PortalDates.stripMidnight(text)
         val times = PortalDates.times(clean)
+        val date = matchWeekday(PortalDates.date(text), WEEKDAY.find(text)?.value.orEmpty())
+        val printed = Untrusted.text(clean, Untrusted.SHORT)
         return Exam(
             courseCode = code,
             courseName = name,
             type = "",
-            date = matchWeekday(PortalDates.date(text), WEEKDAY.find(text)?.value.orEmpty()),
+            date = date,
             start = times.getOrNull(0),
             end = times.getOrNull(1),
             hall = label(HALL_LABEL, text),
             seat = label(SEAT_LABEL, text),
+            // Without its printed text a list of these looks like one cached before exams kept it, and new ones in it
+            // would never be announced. Only shown when the date or time couldn't be read, so not set then.
+            dateText = if (date != null) printed else "",
+            timeText = if (times.isNotEmpty()) printed else "",
         )
     }
 
