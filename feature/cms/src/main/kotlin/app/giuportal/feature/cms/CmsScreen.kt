@@ -190,6 +190,7 @@ private fun CourseList(vm: CmsViewModel) {
     val semesters by vm.semesters.collectAsStateWithLifecycle()
     val busy by vm.busy.collectAsStateWithLifecycle()
     val refreshError by vm.refreshError.collectAsStateWithLifecycle()
+    val listChecked by vm.listChecked.collectAsStateWithLifecycle()
     val counts = home?.value?.unseenCounts.orEmpty()
     val active = home?.value?.courses.orEmpty()
     val updated = home?.fetchedAt ?: semesters?.fetchedAt
@@ -214,7 +215,8 @@ private fun CourseList(vm: CmsViewModel) {
         ScreenHeader("Courses", subtitle = updated?.let { "Updated ${relativeTime(it)}" })
         RefreshableContent(busy, vm::refreshList, Modifier.fillMaxSize(), error = refreshError) {
             when {
-                active.isEmpty() && older.isEmpty() && semesters == null && home == null -> {
+                // Only while something can still arrive: a failed first load must end in the Refresh button below.
+                active.isEmpty() && older.isEmpty() && semesters == null && home == null && (!listChecked || busy) -> {
                     LoadingRows()
                 }
 

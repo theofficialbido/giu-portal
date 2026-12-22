@@ -84,6 +84,11 @@ class CmsViewModel
         /** Why the last refresh failed, or null: without it the pull pill says "Updated" over a failure. */
         val refreshError: StateFlow<String?> = _refreshError.asStateFlow()
 
+        private val _listChecked = MutableStateFlow(false)
+
+        /** True once the cached list has been read and the first fetch (if one was due) has ended. */
+        val listChecked: StateFlow<Boolean> = _listChecked.asStateFlow()
+
         private val _downloading = MutableStateFlow<Set<String>>(emptySet())
         val downloading: StateFlow<Set<String>> = _downloading.asStateFlow()
 
@@ -96,8 +101,14 @@ class CmsViewModel
                 // The first emission is the cache itself; the list is fetched only when it is missing or over an hour old.
                 val cached = cms.semesters().first()
                 if (cached == null || Duration.between(cached.fetchedAt, Instant.now()) > Duration.ofHours(1)) {
-                    runCatching { cms.syncSemesters() }
+                    busyCount.update { it + 1 }
+                    try {
+                        runCatching { cms.syncSemesters() }
+                    } finally {
+                        busyCount.update { it - 1 }
+                    }
                 }
+                _listChecked.value = true
             }
         }
 
