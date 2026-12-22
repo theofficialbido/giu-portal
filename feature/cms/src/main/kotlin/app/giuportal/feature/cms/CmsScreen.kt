@@ -177,7 +177,10 @@ fun CmsScreen(
                 CourseList(viewModel)
             }
         }
-        SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(16.dp))
+        SnackbarHost(
+            snackbar,
+            Modifier.align(Alignment.BottomCenter).padding(bottom = LocalFloatingBarPadding.current).padding(16.dp),
+        )
     }
 }
 
@@ -519,7 +522,8 @@ private fun CourseScreen(
                 else -> {
                     LazyColumn(
                         Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp),
+                        contentPadding =
+                            PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp + LocalFloatingBarPadding.current),
                     ) {
                         content?.fetchedAt?.let { item { UpdatedCaption(it) } }
                         if (c.description.isNotBlank()) item { AboutRow(c.description) }
@@ -770,7 +774,8 @@ private fun ViewerScreen(
             is Viewer.Pdf -> viewer.title
             is Viewer.Video -> viewer.title
         }
-    Column(Modifier.fillMaxSize()) {
+    // The floating tab bar stays up over this screen: keep the last page and the video controls above it.
+    Column(Modifier.fillMaxSize().padding(bottom = LocalFloatingBarPadding.current)) {
         DetailTopBar(title, onBack = onClose)
         when (viewer) {
             is Viewer.Pdf -> PdfViewer(vm.file(viewer.entity))
