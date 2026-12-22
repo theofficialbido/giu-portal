@@ -48,6 +48,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -193,7 +194,20 @@ fun ScheduleScreen(
     val nextWeek = shownDate != today
     val week = remember(data, shownDate) { data?.let { ScheduleMath.apply(it.slots, it.edits, shownDate) }.orEmpty() }
     val days = remember(week) { teachingDays(week) }
-    var editing by remember { mutableStateOf<CellTarget?>(null) }
+    // The cell being edited, saved so turning the phone keeps the sheet and what was typed in it.
+    var editingDay by rememberSaveable { mutableStateOf<DayOfWeek?>(null) }
+    var editingSlot by rememberSaveable { mutableStateOf(0) }
+    val editing =
+        editingDay?.let { day ->
+            data?.let { all ->
+                CellTarget(
+                    day,
+                    editingSlot,
+                    all.slots.filter { it.day == day && it.slot == editingSlot },
+                    all.edits.firstOrNull { it.day == day && it.slot == editingSlot },
+                )
+            }
+        }
     var detail by remember { mutableStateOf<List<DisplaySlot>?>(null) }
     var showGuide by remember { mutableStateOf(false) }
     var sharing by remember { mutableStateOf(false) }
@@ -238,14 +252,8 @@ fun ScheduleScreen(
         day: DayOfWeek,
         slot: Int,
     ) {
-        val all = data ?: return
-        editing =
-            CellTarget(
-                day,
-                slot,
-                all.slots.filter { it.day == day && it.slot == slot },
-                all.edits.firstOrNull { it.day == day && it.slot == slot },
-            )
+        editingSlot = slot
+        editingDay = day
     }
 
     // With nothing to page through (an empty week) the grid is the only view that can add a class.
@@ -326,7 +334,7 @@ fun ScheduleScreen(
                 vm.save(edit)
                 haptics.confirm()
                 feedback.show("Saved on this phone")
-                editing = null
+                editingDay = null
             },
             onRemove = {
                 val previous = target.edit
@@ -337,9 +345,9 @@ fun ScheduleScreen(
                     actionLabel = previous?.let { "Undo" },
                     onAction = previous?.let { p -> { vm.save(p) } },
                 )
-                editing = null
+                editingDay = null
             },
-            onDismiss = { editing = null },
+            onDismiss = { editingDay = null },
         )
     }
 }
