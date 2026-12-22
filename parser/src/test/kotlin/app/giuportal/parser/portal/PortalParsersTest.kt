@@ -44,6 +44,22 @@ class PortalParsersTest {
     }
 
     @Test
+    fun `a period without a time doesn't shift the later ones`() {
+        fun timings(vararg headers: String): List<LocalTime> {
+            val head = headers.joinToString("") { "<th>$it</th>" }
+            val rows = listOf("Saturday", "Sunday").joinToString("") { "<tr><td>$it</td><td>Free</td></tr>" }
+            return ScheduleParser.timings("<table><tr><th>Day</th>$head</tr>$rows</table>", base).map { it.start }
+        }
+        val first = "First 8:30-10:00"
+        val third = "Third 12:00-13:30"
+        assertThat(timings(first, "Second 10:15-11:45", "Notes"))
+            .containsExactly(LocalTime.of(8, 30), LocalTime.of(10, 15))
+            .inOrder()
+        assertThat(timings(first, "Second", third)).isEmpty()
+        assertThat(timings("First", third)).isEmpty()
+    }
+
+    @Test
     fun `exams`() {
         val exams = ExamsParser.parse(fixture("exams"), base)
         assertThat(exams).hasSize(2)

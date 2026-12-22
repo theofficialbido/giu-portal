@@ -179,7 +179,10 @@ object ScheduleParser {
             ScheduleSlot(day, slot, code, courseName, type(type?.value ?: ""), Untrusted.text(tds[1], 40), "", group)
         }
 
-    /** Period times from the header ("First Period 8:30-10:00"), in column order; empty if none are shown. */
+    /**
+     * Period times from the header ("First Period 8:30-10:00"), in column order; empty if none are shown, or if a period
+     * between them has no time (dropping it would give every later period the wrong one).
+     */
     fun timings(
         html: String,
         url: String,
@@ -187,9 +190,13 @@ object ScheduleParser {
 
     fun timings(doc: Document): List<SlotTime> {
         val table = HtmlTables.all(doc).firstOrNull { t -> t.rows.count { day(it.firstOrNull()?.text()) != null } >= 2 }
-        return table?.headers.orEmpty().mapNotNull { h ->
-            PortalDates.times(h).takeIf { it.size == 2 }?.let { SlotTime(it[0], it[1]) }
-        }
+        val times =
+            table?.headers.orEmpty().map { h ->
+                PortalDates.times(h).takeIf { it.size == 2 }?.let { SlotTime(it[0], it[1]) }
+            }
+        // The first column is the day's, so it has no time.
+        val periods = (if (times.firstOrNull() == null) times.drop(1) else times).dropLastWhile { it == null }
+        return if (null in periods) emptyList() else periods.filterNotNull()
     }
 
     private fun cellSlot(
