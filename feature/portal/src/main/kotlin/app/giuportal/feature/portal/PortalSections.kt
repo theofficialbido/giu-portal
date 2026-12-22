@@ -46,6 +46,7 @@ import app.giuportal.core.ui.PillChip
 import app.giuportal.core.ui.PrimaryButton
 import app.giuportal.core.ui.SecondaryButton
 import app.giuportal.core.ui.SectionCard
+import app.giuportal.core.ui.SecureScreen
 import app.giuportal.core.ui.StatusPill
 import app.giuportal.core.ui.Tone
 import app.giuportal.core.ui.accent
@@ -118,6 +119,8 @@ internal fun ExamsView(
             ?.value
             .orEmpty()
     if (exams.isEmpty() && midterms.isEmpty()) return SectionEmpty(chrome)
+    // Midterm percentages are grades: no screenshots then. Without them seats can still be screenshotted.
+    if (midterms.isNotEmpty()) SecureScreen()
     val today = LocalDate.now()
     val (past, upcoming) =
         exams
