@@ -347,6 +347,10 @@ class PortalParsersTest {
             assertThat(PortalDates.date(it)).isEqualTo(LocalDate.of(2025, 6, 14))
         }
         assertThat(PortalDates.date("not a date")).isNull()
+        // An hour after a date without a year isn't its year.
+        assertThat(PortalDates.date("25 Nov 14:00")).isNull()
+        assertThat(PortalDates.date("25 Nov 10 AM")).isNull()
+        assertThat(PortalDates.date("25-Nov-26 14:00")).isEqualTo(LocalDate.of(2026, 11, 25))
         assertThat(PortalDates.times("9:00 AM - 1:30 PM")).containsExactly(LocalTime.of(9, 0), LocalTime.of(13, 30))
     }
 

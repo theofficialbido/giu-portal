@@ -151,7 +151,9 @@ object PortalDates {
     private val NUMERIC = Regex("""(?<![\d/.\-])(\d{1,4})([/.\-])(\d{1,2})\2(\d{1,4})(?![\d/])""")
     private val DAY_MONTH =
         Regex(
-            """(?<![\dA-Za-z])(\d{1,2})(?:st|nd|rd|th)?[\s\-/.]*(?:of\s+)?([A-Za-z]{3,9})\.?,?[\s\-/.]*(\d{4}|\d{2})(?!\d)""",
+            """(?<![\dA-Za-z])(\d{1,2})(?:st|nd|rd|th)?[\s\-/.]*(?:of\s+)?([A-Za-z]{3,9})\.?,?[\s\-/.]*""" +
+                // The year isn't the hour of "25 Nov 14:00" or "25 Nov 10 AM".
+                """(\d{4}|\d{2})(?!\d|:\d|\s*[AaPp]\.?\s?[Mm]\b)""",
         )
     private val MONTH_DAY =
         Regex("""(?<![A-Za-z])([A-Za-z]{3,9})\.?[\s\-/.]*(\d{1,2})(?:st|nd|rd|th)?,?[\s\-/.]*(\d{4})(?!\d)""")
