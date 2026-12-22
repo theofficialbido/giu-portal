@@ -7,6 +7,7 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.os.Bundle
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
@@ -109,12 +110,27 @@ class AppNotifier
                     .setContentTitle("GIU Portal")
                     .setContentText("New updates")
                     .build()
-            val lines = events.take(MAX_LINES).map(::describe)
+            // An alert still showing hasn't been opened yet: this one takes its place, so it carries its lines too.
+            val unseen =
+                context
+                    .getSystemService(NotificationManager::class.java)
+                    .activeNotifications
+                    .firstOrNull { it.id == ID && it.tag == null }
+                    ?.notification
+                    ?.extras
+            val alert =
+                mergeAlerts(
+                    events.map(::describe),
+                    unseen?.getCharSequenceArray(NotificationCompat.EXTRA_TEXT_LINES).orEmpty().map { it.toString() },
+                    unseen?.getInt(EXTRA_COUNT) ?: 0,
+                )
+            val lines = alert.lines
             val notification =
                 NotificationCompat
                     .Builder(context, CHANNEL)
                     .setSmallIcon(R.drawable.ic_notification)
-                    .setContentTitle(if (events.size == 1) lines.first() else "${events.size} updates")
+                    .setContentTitle(if (alert.count == 1) lines.first() else "${alert.count} updates")
+                    .addExtras(Bundle().apply { putInt(EXTRA_COUNT, alert.count) })
                     .setContentText(lines.joinToString(" · "))
                     .setStyle(NotificationCompat.InboxStyle().also { s -> lines.forEach(s::addLine) })
                     .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
@@ -167,6 +183,21 @@ class AppNotifier
             const val ID_APP_UPDATE = 2
             const val TAG_REMINDER = "reminder"
             const val ID = 1
-            const val MAX_LINES = 6
+            const val EXTRA_COUNT = "app.giuportal.updates"
         }
     }
+
+private const val MAX_LINES = 6
+
+/** What an update alert shows: the newest [lines], and how many updates there are in all. */
+internal data class Alert(
+    val lines: List<String>,
+    val count: Int,
+)
+
+/** New updates on top of those in an alert that is still showing ([unseenCount] may be more than its lines). */
+internal fun mergeAlerts(
+    new: List<String>,
+    unseen: List<String>,
+    unseenCount: Int,
+) = Alert((new + unseen).take(MAX_LINES), new.size + maxOf(unseenCount, unseen.size))
