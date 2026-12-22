@@ -93,6 +93,7 @@ import app.giuportal.core.ui.SessionKind
 import app.giuportal.core.ui.SessionKindTag
 import app.giuportal.core.ui.StatusPill
 import app.giuportal.core.ui.Tone
+import app.giuportal.core.ui.UpdatedLine
 import app.giuportal.core.ui.colors
 import app.giuportal.core.ui.relativeTime
 import app.giuportal.core.ui.rememberFeedback
@@ -277,6 +278,10 @@ fun ScheduleScreen(
                 )
             },
         )
+        // With nothing cached, the empty state shows the error itself.
+        if (error != null && showErrors && week.isNotEmpty()) {
+            UpdatedLine(updated, error, Modifier.padding(horizontal = 16.dp))
+        }
         RefreshableContent(
             status.running,
             onRefresh = chrome.onRefresh,

@@ -36,10 +36,12 @@ import app.giuportal.core.data.sync.SyncEngine
 import app.giuportal.core.ui.GlassDefaults
 import app.giuportal.core.ui.GlassSurface
 import app.giuportal.core.ui.LocalFloatingBarPadding
+import app.giuportal.core.ui.LocalShowErrors
 import app.giuportal.core.ui.RefreshableContent
 import app.giuportal.core.ui.ScreenHeader
 import app.giuportal.core.ui.StatusPill
 import app.giuportal.core.ui.Tone
+import app.giuportal.core.ui.UpdatedLine
 import app.giuportal.core.ui.accent
 import app.giuportal.core.ui.relativeTime
 import app.giuportal.core.ui.theme.GiuTheme
@@ -84,6 +86,10 @@ fun AttendanceScreen(
 
     Column(modifier.fillMaxSize()) {
         ScreenHeader("Attendance", subtitle = "Updated ${relativeTime(updated)}")
+        // With nothing cached, the empty state shows the error itself.
+        if (error != null && LocalShowErrors.current && courses.isNotEmpty()) {
+            UpdatedLine(updated, error, Modifier.padding(horizontal = 16.dp))
+        }
         RefreshableContent(
             status.running,
             onRefresh = chrome.onRefresh,
