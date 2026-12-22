@@ -1,6 +1,7 @@
 package app.giuportal.parser.portal
 
 import app.giuportal.model.AttendanceStatus
+import app.giuportal.model.PortalNotification
 import app.giuportal.model.PortalSection
 import app.giuportal.model.SlotType
 import app.giuportal.parser.Fixtures
@@ -321,6 +322,31 @@ class PortalParsersTest {
         assertThat(a).hasSize(2)
         assertThat(a.map { it.id }).isEqualTo(b.map { it.id })
         assertThat(a[0].body).contains("Room C5.205")
+    }
+
+    @Test
+    fun `notices that differ only in their text are all kept`() {
+        fun parse(vararg bodies: String): List<PortalNotification> {
+            val rows = bodies.joinToString("") { "<tr><td>Quiz</td><td>Dr. A</td><td>5/9/2025</td><td>$it</td></tr>" }
+            val head = "<tr><th>Title</th><th>Staff</th><th>Date</th><th>Body</th></tr>"
+            return NotificationsParser.parse("<html><body><table>$head$rows</table></body></html>", base)
+        }
+        val alone = parse("Moved to H1").single()
+        val both = parse("Moved to H2", "Moved to H1", "Moved to H1")
+        assertThat(both.map { it.body }).containsExactly("Moved to H2", "Moved to H1").inOrder()
+        assertThat(both[1].id).isEqualTo(alone.id)
+        assertThat(both[0].id).isNotEqualTo(alone.id)
+    }
+
+    @Test
+    fun `a course and a staff member with the same option value are both listed`() {
+        val html =
+            "<html><body><form action=\"E.aspx\"><input type=\"hidden\" name=\"__VIEWSTATE\" value=\"x\">" +
+                "<select name=\"course\"><option value=\"11\">CSEN601</option></select>" +
+                "<select name=\"staff\"><option value=\"11\">Dr. A</option></select></form></body></html>"
+        val targets = EvaluationParser.parse(html, base + "E.aspx")
+        assertThat(targets.map { it.courseName + it.staffName }).containsExactly("CSEN601", "Dr. A").inOrder()
+        assertThat(targets.map { it.id }.toSet()).hasSize(2)
     }
 
     @Test

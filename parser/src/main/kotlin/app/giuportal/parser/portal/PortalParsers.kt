@@ -899,7 +899,13 @@ object EvaluationParser {
                     }
                 }
             }
-        return (fromSelects + fromTables).distinctBy { it.id }.take(MAX_ITEMS)
+        // A course and a staff member can have the same option value: the later one gets an id of its own.
+        val all = (fromSelects + fromTables).distinct()
+        val firstWithId = all.asReversed().associateBy { it.id }
+        return all
+            .map { if (firstWithId[it.id] === it) it else it.copy(id = hash(it.id + it.courseName + it.staffName)) }
+            .distinctBy { it.id }
+            .take(MAX_ITEMS)
     }
 }
 
@@ -951,7 +957,17 @@ object NotificationsParser {
                     )
                 }
             }
-        return (fromTables + fromCards).distinctBy { it.id }.take(MAX_ITEMS)
+        return (separate(fromTables) + fromCards).distinctBy { it.id }.take(MAX_ITEMS)
+    }
+
+    /**
+     * The id leaves the body out, so two notices with the same title, date and sender share one. The last (the oldest on
+     * a newest-first page) keeps it, as it may be marked read under it; the others add their body to theirs.
+     */
+    private fun separate(notices: List<PortalNotification>): List<PortalNotification> {
+        val all = notices.distinct()
+        val lastWithId = all.associateBy { it.id }
+        return all.map { if (lastWithId[it.id] === it) it else it.copy(id = hash(it.id + it.body)) }
     }
 }
 
