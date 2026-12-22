@@ -120,7 +120,7 @@ class LoginViewModel
                         }
 
                         is LoginResult.NetworkError -> {
-                            "Couldn't reach GIU: ${result.reason}"
+                            "Couldn't reach GIU. ${result.reason}"
                         }
                     }
                 _ui.value = LoginUi(busy = false, error = error)

@@ -23,6 +23,10 @@ import kotlinx.coroutines.withContext
 import okhttp3.ConnectionPool
 import okhttp3.OkHttpClient
 import java.io.IOException
+import java.io.InterruptedIOException
+import java.net.ConnectException
+import java.net.NoRouteToHostException
+import java.net.UnknownHostException
 import java.security.SecureRandom
 import javax.crypto.Cipher
 import javax.inject.Inject
@@ -126,7 +130,7 @@ class AuthRepository
                     }
 
                     is PageResult.HttpError -> {
-                        LoginResult.NetworkError("The CMS answered HTTP ${page.code}")
+                        LoginResult.NetworkError("Its server has a problem (HTTP ${page.code}). Try again later.")
                     }
                 }
             } catch (e: NtlmException) {
@@ -147,8 +151,24 @@ class AuthRepository
                     }
 
                     null -> {
-                        LoginResult.NetworkError(e.message ?: e::class.java.simpleName)
+                        LoginResult.NetworkError(describe(e))
                     }
+                }
+            }
+
+        private fun describe(e: IOException): String =
+            when (e) {
+                is UnknownHostException, is ConnectException, is NoRouteToHostException -> {
+                    "Check your internet connection."
+                }
+
+                // Includes SocketTimeoutException.
+                is InterruptedIOException -> {
+                    "It took too long to answer. Try again."
+                }
+
+                else -> {
+                    "The connection failed. Try again."
                 }
             }
 
