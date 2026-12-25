@@ -22,13 +22,22 @@ class VaultSecrets(
     val ntHash: ByteArray,
     val databaseKey: ByteArray,
 ) {
+    private var wiped = false
+
+    @Synchronized
     fun wipe() {
+        wiped = true
         ntHash.fill(0)
         databaseKey.fill(0)
     }
 
-    /** The caller zeroes the result; the stream's own buffer is zeroed here. */
+    /**
+     * The caller zeroes the result; the stream's own buffer is zeroed here. Fails once [wipe]d (the app locked while a
+     * setting was being changed): a vault of zeros would replace the real one, and with it the only database key.
+     */
+    @Synchronized
     internal fun encode(): ByteArray {
+        check(!wiped) { "the app locked" }
         // Big enough up front (modified UTF-8 is at most 3 bytes a char) so the buffer never grows and leaves a copy.
         val strings = MAX_UTF_BYTES * (user.length + domain.length)
         val capacity = LENGTH_PREFIX * 4 + strings + ntHash.size + databaseKey.size

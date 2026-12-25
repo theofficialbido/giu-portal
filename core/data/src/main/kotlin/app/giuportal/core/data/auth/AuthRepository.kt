@@ -220,13 +220,9 @@ class AuthRepository
 
         /** Turning it off with the lock on moves the vault back to the user key, hence the authenticated cipher. */
         suspend fun disableBackgroundSync(authenticated: Cipher?) {
+            val locks = settings.settings.first().appLock
             val secrets = checkNotNull(session.secrets()) { "unlock first" }
-            if (settings.settings.first().appLock) {
-                vault.storeUser(
-                    checkNotNull(authenticated) { "authenticate first" },
-                    secrets,
-                )
-            }
+            if (locks) vault.storeUser(checkNotNull(authenticated) { "authenticate first" }, secrets)
             settings.update { it.copy(backgroundSync = false) }
             // Last: if a step above failed the setting still says sync is on, so the work must keep running.
             scheduler.cancel()

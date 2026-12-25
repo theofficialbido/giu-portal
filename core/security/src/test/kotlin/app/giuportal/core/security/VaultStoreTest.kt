@@ -152,6 +152,15 @@ class VaultStoreTest {
     }
 
     @Test
+    fun `wiped secrets never replace the stored ones`() {
+        store.storeDevice(secrets())
+        val wiped = secrets().apply { wipe() }
+        assertThrows(IllegalStateException::class.java) { store.storeUser(store.userEncryptCipher(), wiped) }
+        assertThrows(IllegalStateException::class.java) { store.storeDevice(wiped) }
+        assertThat(store.openDevice().ntHash).isEqualTo(ByteArray(16) { it.toByte() })
+    }
+
+    @Test
     fun `wipe zeroes secret bytes`() {
         val s = secrets()
         s.wipe()
