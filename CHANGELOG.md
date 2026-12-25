@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.2.0
+
+- 56 fixes from a full review. Among them: missed sessions no longer show as attended, the cumulative GPA is right, exam
+  dates without a year no longer land in the past, and new-grade, exam and class alerts are no longer lost or replaced.
+- A maintenance page on the portal no longer empties the schedule, grades and courses.
+- Large course downloads are no longer cut off after 90 seconds.
+- The app stays locked when it is left during a fingerprint prompt or when its settings cannot be read, and locking while
+  a setting is being changed can no longer damage the saved sign-in.
+- Turning the phone keeps the open file, video or half-typed form, and "Mark all as seen" has an Undo.
+- Updated libraries, including a security fix in Guava (CVE-2026-102554).
+
 ## 1.1.1
 
 - Midterm results have moved to the Exams tab, as one row per course with its percentage. The portal shows its

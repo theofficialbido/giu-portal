@@ -35,8 +35,8 @@ android {
         applicationId = "app.giuportal"
         minSdk = 29
         targetSdk = 37
-        versionCode = 111
-        versionName = "1.1.1"
+        versionCode = 120
+        versionName = "1.2.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // Where the in-app updater looks for releases (GitHub owner/repo). A fork sets -PupdateRepo=you/your-fork.
         buildConfigField("String", "UPDATE_REPO", "\"$updateRepo\"")
