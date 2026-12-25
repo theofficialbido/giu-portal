@@ -2,6 +2,7 @@ package app.giuportal.core.security
 
 import android.content.Context
 import android.os.Build
+import android.os.SystemClock
 import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricManager.Authenticators.BIOMETRIC_STRONG
 import androidx.biometric.BiometricManager.Authenticators.DEVICE_CREDENTIAL
@@ -37,6 +38,16 @@ object BiometricGate {
     @Volatile
     var inProgress: Boolean = false
         private set
+
+    /** When the last prompt closed ([SystemClock.elapsedRealtime]). */
+    @Volatile
+    var endedAt: Long = 0
+        private set
+
+    private fun ended() {
+        inProgress = false
+        endedAt = SystemClock.elapsedRealtime()
+    }
 
     /** Strong biometrics, or the device PIN/pattern/password. API 29 can't combine a CryptoObject with a credential. */
     private val authenticators: Int
@@ -89,7 +100,7 @@ object BiometricGate {
                     ContextCompat.getMainExecutor(activity),
                     object : BiometricPrompt.AuthenticationCallback() {
                         override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
-                            inProgress = false
+                            ended()
                             if (cipher != null && result.cryptoObject?.cipher == null) {
                                 cont.resume(AuthResult.Error("Authentication did not unlock the key"))
                             } else {
@@ -101,7 +112,7 @@ object BiometricGate {
                             errorCode: Int,
                             errString: CharSequence,
                         ) {
-                            inProgress = false
+                            ended()
                             val cancelled =
                                 errorCode == BiometricPrompt.ERROR_USER_CANCELED ||
                                     errorCode == BiometricPrompt.ERROR_NEGATIVE_BUTTON ||
@@ -128,7 +139,7 @@ object BiometricGate {
                 prompt.authenticate(info)
             }
             cont.invokeOnCancellation {
-                inProgress = false
+                ended()
                 prompt.cancelAuthentication()
             }
         }

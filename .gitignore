@@ -20,4 +20,6 @@ keystore.properties
 
 # Signing material
 signing.env
+.env
+.env.*
 *.pem.key

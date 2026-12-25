@@ -68,12 +68,32 @@ data class SectionSync<T>(
     val changed: Boolean,
 )
 
+/** A parsed page, and whether it was the page expected ([value] is also empty when it wasn't). */
+internal data class Parsed<T>(
+    val value: T,
+    val recognised: Boolean = true,
+)
+
+/**
+ * Refuses to replace cached content with the nothing read from an unrecognised page (a maintenance notice, a new
+ * layout): it would blank the section, and the next good sync would then report everything in it as new.
+ */
+internal fun <T> requireContent(
+    old: T?,
+    parsed: Parsed<T>,
+    isEmpty: (T) -> Boolean,
+) {
+    val blanks = old != null && !isEmpty(old) && isEmpty(parsed.value)
+    if (blanks && !parsed.recognised) throw ParseException("The page wasn't recognised")
+}
+
 private const val MAX_COURSES_PER_SYNC = 15
 private val MENU_MAX_AGE = Duration.ofDays(7)
 
 /** Longer than one sync of every section takes; short enough that the next refresh reads the home page again. */
 private val EMPTY_MENU_RETRY = Duration.ofMinutes(2)
 private const val MAX_TRANSCRIPT_YEARS = 6
+private val YEAR_MAX_AGE = Duration.ofDays(7)
 private val YEAR = Regex("""\d{4}""")
 
 @Singleton
@@ -140,7 +160,7 @@ class PortalRepository
         suspend fun sectionUrl(section: PortalSection): String? = menu()[section]
 
         suspend fun syncSchedule() =
-            store(PortalSection.SCHEDULE, scheduleSerializer) { url ->
+            store(PortalSection.SCHEDULE, scheduleSerializer, { it.isEmpty() }) { url ->
                 val doc = Pages.parse(html(url), url)
                 val times = ScheduleParser.timings(doc)
                 if (times.isNotEmpty()) {
@@ -152,11 +172,14 @@ class PortalRepository
                         )
                     }
                 }
-                ScheduleParser.parse(doc)
+                Parsed(ScheduleParser.parse(doc), ScheduleParser.recognises(doc))
             }
 
         suspend fun syncExams() =
-            store(PortalSection.EXAMS, examsSerializer) { url -> ExamsParser.parse(html(url), url) }
+            store(PortalSection.EXAMS, examsSerializer, { it.isEmpty() }) { url ->
+                val doc = Pages.parse(html(url), url)
+                Parsed(ExamsParser.parse(doc), ExamsParser.recognises(doc))
+            }
 
         /**
          * The midterm results from the grades page (one GET, no per-course postbacks). Null when the portal menu has no
@@ -170,21 +193,28 @@ class PortalRepository
         }
 
         suspend fun syncTranscript() =
-            store(PortalSection.TRANSCRIPT, Transcript.serializer()) { url ->
+            store(PortalSection.TRANSCRIPT, Transcript.serializer(), { it.semesters.isEmpty() }) { url ->
                 val value = transcriptByYear(url)
                 val old = cache.get(Keys.of(PortalSection.TRANSCRIPT), Transcript.serializer())?.value
                 // No year matched or no year page parsed: keep the transcript we have instead of blanking it.
                 if (value.semesters.isEmpty() && !old?.semesters.isNullOrEmpty()) {
                     throw ParseException("The transcript page looked empty")
                 }
-                value
+                Parsed(value)
             }
 
         suspend fun syncFinancials() =
-            store(PortalSection.FINANCIALS, Financials.serializer()) { url -> FinancialsParser.parse(html(url), url) }
+            store(PortalSection.FINANCIALS, Financials.serializer(), { it.items.isEmpty() }) { url ->
+                val doc = Pages.parse(html(url), url)
+                // Nothing to pay, or nothing to evaluate, may have no table at all: any signed-in page will do.
+                Parsed(FinancialsParser.parse(doc), Pages.hasUser(doc))
+            }
 
         suspend fun syncEvaluations() =
-            store(PortalSection.EVALUATE, evaluateSerializer) { url -> EvaluationParser.parse(html(url), url) }
+            store(PortalSection.EVALUATE, evaluateSerializer, { it.isEmpty() }) { url ->
+                val doc = Pages.parse(html(url), url)
+                Parsed(EvaluationParser.parse(doc), Pages.hasUser(doc))
+            }
 
         /** GIU's notifications are the CMS's (AllNotification.aspx); the portal menu has none. */
         suspend fun syncNotifications(): SectionSync<List<PortalNotification>> {
@@ -218,47 +248,80 @@ class PortalRepository
                     value.isNotBlank() && start in (thisYear - MAX_TRANSCRIPT_YEARS)..thisYear
                 }
             val starts = years.associate { (value, label) -> value to (YEAR.find(label)?.value?.toIntOrNull() ?: 0) }
-            val latest = starts.values.maxOrNull()
-            // Finished years don't change: reuse their cached page and refetch only the newest year (or any not cached).
+            val recent =
+                starts.values
+                    .distinct()
+                    .sortedDescending()
+                    .take(2)
+            // Finished years rarely change (a resit, a late grade): their cached page is reused for a while. The newest
+            // two are always read, since last year's grades can still arrive once a new year has started.
             var fresh: String? = first // the page as first loaded; each postback needs an untouched one
             val pages =
                 years.mapNotNull { (value, _) ->
                     val key = "${Keys.of(PortalSection.TRANSCRIPT)}:year:$value"
-                    if (starts[value] != latest) {
-                        cache.get(key, Transcript.serializer())?.value?.let { return@mapNotNull it }
+                    val cached = cache.get(key, Transcript.serializer())
+                    if (cached != null &&
+                        starts[value] !in recent &&
+                        Duration.between(cached.fetchedAt, Instant.now()) < YEAR_MAX_AGE
+                    ) {
+                        return@mapNotNull value to cached.value
                     }
                     val source = fresh ?: html(url)
                     fresh = null
-                    val form = AspNetForm.parse(Pages.parse(source, url)) ?: return@mapNotNull null
+                    val form =
+                        AspNetForm.parse(Pages.parse(source, url))
+                            ?: return@mapNotNull cached?.let { value to it.value }
                     val page =
                         TranscriptParser.parse(
                             post(form.action, form.postBack(select, overrides = mapOf(select to value))),
                             url,
                         )
                     if (page.semesters.isNotEmpty()) cache.put(key, Transcript.serializer(), page)
-                    page
+                    value to (cached?.value?.takeIf { page.semesters.isEmpty() } ?: page)
                 }
             return Transcript(
-                semesters = pages.flatMap { it.semesters },
-                cumulativeGpa = pages.lastOrNull { it.cumulativeGpa.isNotBlank() }?.cumulativeGpa.orEmpty(),
+                semesters = pages.flatMap { it.second.semesters },
+                // The newest year's, whichever way round the portal lists them.
+                cumulativeGpa =
+                    pages
+                        .filter { it.second.cumulativeGpa.isNotBlank() }
+                        .maxByOrNull { starts[it.first] ?: 0 }
+                        ?.second
+                        ?.cumulativeGpa
+                        .orEmpty(),
             )
         }
 
         suspend fun syncGrades() =
-            store(PortalSection.GRADES, gradesSerializer) { url ->
-                perCourse(url, { doc -> GradesParser.parse(doc).let { it.picker to it } }) { label, page ->
-                    val (code, name) = splitCourse(label)
-                    CourseGrades(code, name, page.items)
-                }.filter { it.items.isNotEmpty() }
+            store(PortalSection.GRADES, gradesSerializer, { it.isEmpty() }) { url ->
+                val courses =
+                    perCourse(
+                        url,
+                        GradesParser::recognises,
+                        { doc -> GradesParser.parse(doc).let { it.picker to it } },
+                    ) { label, page ->
+                        val (code, name) = splitCourse(label)
+                        CourseGrades(code, name, page.items)
+                    }
+                Parsed(courses.value.filter { it.items.isNotEmpty() }, courses.recognised)
             }
 
         suspend fun syncAttendance() =
-            store(PortalSection.ATTENDANCE, attendanceSerializer) { url ->
-                perCourse(url, { doc -> AttendanceParser.parse(doc).let { it.picker to it } }) { label, page ->
-                    val (code, name) = splitCourse(label)
-                    val absences = page.sessions.count { it.status == app.giuportal.model.AttendanceStatus.ABSENT }
-                    CourseAttendance(code, name, page.warningLevel, absences, page.sessions)
-                }.filter { it.sessions.isNotEmpty() || it.warningLevel.isNotEmpty() }
+            store(PortalSection.ATTENDANCE, attendanceSerializer, { it.isEmpty() }) { url ->
+                val courses =
+                    perCourse(
+                        url,
+                        AttendanceParser::recognises,
+                        { doc -> AttendanceParser.parse(doc).let { it.picker to it } },
+                    ) { label, page ->
+                        val (code, name) = splitCourse(label)
+                        val absences = page.sessions.count { it.status == app.giuportal.model.AttendanceStatus.ABSENT }
+                        CourseAttendance(code, name, page.warningLevel, absences, page.sessions)
+                    }
+                Parsed(
+                    courses.value.filter { it.sessions.isNotEmpty() || it.warningLevel.isNotEmpty() },
+                    courses.recognised,
+                )
             }
 
         suspend fun sync(section: PortalSection): SectionSync<*> =
@@ -276,14 +339,16 @@ class PortalRepository
         private suspend fun <T> store(
             section: PortalSection,
             serializer: KSerializer<T>,
-            load: suspend (url: String) -> T,
+            isEmpty: (T) -> Boolean,
+            load: suspend (url: String) -> Parsed<T>,
         ): SectionSync<T> {
             val url = menu()[section] ?: throw SectionNotFoundException(section)
-            val value = load(url)
+            val parsed = load(url)
             val key = Keys.of(section)
             val old = cache.get(key, serializer)?.value
-            val changed = cache.put(key, serializer, value)
-            return SectionSync(old, value, changed)
+            requireContent(old, parsed, isEmpty)
+            val changed = cache.put(key, serializer, parsed.value)
+            return SectionSync(old, parsed.value, changed)
         }
 
         /**
@@ -292,12 +357,13 @@ class PortalRepository
          */
         private suspend fun <P, T> perCourse(
             url: String,
+            recognises: (Document) -> Boolean,
             parse: (Document) -> Pair<CoursePicker?, P>,
             build: (String, P) -> T,
-        ): List<T> {
+        ): Parsed<List<T>> {
             var doc = Pages.parse(html(url), url)
             val (picker, first) = parse(doc)
-            if (picker == null) return listOf(build("", first))
+            if (picker == null) return Parsed(listOf(build("", first)), recognises(doc))
             val results = mutableListOf<T>()
             for ((value, label) in picker.options.take(MAX_COURSES_PER_SYNC)) {
                 val page =
@@ -309,11 +375,13 @@ class PortalRepository
                         val form = AspNetForm.parse(doc) ?: throw ParseException("The course picker form went missing")
                         val fields = form.postBack(picker.selectName, overrides = mapOf(picker.selectName to value))
                         doc = Pages.parse(post(form.action, fields), url)
-                        parse(doc).second
+                        val page = parse(doc).second
+                        if (!recognises(doc)) throw ParseException("A course's page wasn't recognised")
+                        page
                     }
                 results += build(label, page)
             }
-            return results
+            return Parsed(results)
         }
 
         /** Section links from the portal's own menu, re-read weekly or when missing. */

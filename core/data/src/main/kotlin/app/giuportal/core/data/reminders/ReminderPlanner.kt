@@ -75,9 +75,8 @@ object ReminderPlanner {
         return (0 until DAYS).flatMap { offset ->
             val date = today.plusDays(offset)
             if (date in examDays) return@flatMap emptyList()
-            ScheduleMath
-                .onDate(schedule.slots, schedule.edits, date)
-                .filter { prefs.wants(it.type) }
+            val classes = ScheduleMath.onDate(schedule.slots, schedule.edits, date).filter { prefs.wants(it.type) }
+            classes
                 .mapNotNull { s ->
                     val time = timings.slots.getOrNull(s.slot - 1) ?: return@mapNotNull null
                     val title = if (minutes == 0L) "${s.title} starts now" else "${s.title} in $minutes min"
@@ -87,7 +86,9 @@ object ReminderPlanner {
                             "${time.start.format(CLOCK)}–${time.end.format(CLOCK)}",
                             s.note,
                         ).joinToString(" · ")
-                    val id = "class|$date|${s.slot}".hashCode()
+                    // A period that alternates weekly holds two classes: each needs its own notification.
+                    val shared = classes.count { it.slot == s.slot } > 1
+                    val id = ("class|$date|${s.slot}" + if (shared) "|${s.title}|${s.subtitle}" else "").hashCode()
                     val at = date.atTime(time.start).minusMinutes(minutes)
                     at to PlannedReminder(0, ReminderKind.CLASS, title, text, id)
                 }

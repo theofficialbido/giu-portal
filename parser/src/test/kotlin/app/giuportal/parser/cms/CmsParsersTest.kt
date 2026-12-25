@@ -3,6 +3,7 @@ package app.giuportal.parser.cms
 import app.giuportal.model.CmsItemKind
 import app.giuportal.model.SeasonType
 import app.giuportal.parser.Fixtures
+import app.giuportal.parser.Pages
 import app.giuportal.parser.SignedOutException
 import com.google.common.truth.Truth.assertThat
 import org.junit.jupiter.api.Test
@@ -28,6 +29,31 @@ class CmsParsersTest {
         assertThat(lab.id).isEqualTo("403")
         assertThat(lab.seasonId).isEqualTo("65")
         assertThat(semesters[1].courses.map { it.code }).containsExactly("MATH501", "EVIL101").inOrder()
+    }
+
+    @Test
+    fun `a semester without a table doesn't take the next one's courses`() {
+        fun header(
+            id: Int,
+            title: String,
+        ) = "<div class=\"menu-header-title\">Season : $id , Title: $title</div>"
+
+        fun table(
+            code: String,
+            hidden: String,
+        ) = "<table id=\"r1_GridView1_0\"><tr><th>#</th><th>Course</th></tr>" +
+            "<tr><td>1</td><td>(|$code|) Name (1)</td>$hidden</tr></table>"
+        val html =
+            header(66, "Summer 2025") +
+                header(65, "Spring 2025") + table("DMET602", "<td>403</td><td>65</td>") +
+                header(64, "Fall 2024") + table("MATH501", "")
+        val semesters = CmsSemestersParser.parse("<html><body>$html</body></html>", base)
+        assertThat(semesters.map { s -> s.title to s.courses.map { it.code } })
+            .containsExactly(
+                "Summer 2025" to emptyList<String>(),
+                "Spring 2025" to listOf("DMET602"),
+                "Fall 2024" to listOf("MATH501"),
+            ).inOrder()
     }
 
     @Test
@@ -108,6 +134,18 @@ class CmsParsersTest {
         assertThat(assignment.url).isNull()
         assertThat(solutions.url).isEqualTo("https://cms.giu-uni.de/Uploads/sol1.pdf")
         assertThat(leaked.url).isEqualTo("https://cms.giu-uni.de/Uploads/x.pdf")
+    }
+
+    @Test
+    fun `pages are told from a maintenance notice`() {
+        fun doc(name: String) = Pages.parse(Fixtures.read("cms/synthetic/$name.html"), base)
+        val maintenance = Pages.parse("<html><body><h1>Under maintenance</h1></body></html>", base)
+        assertThat(CmsHomeParser.recognises(doc("home"))).isTrue()
+        assertThat(CmsSemestersParser.recognises(doc("view_all_courses"))).isTrue()
+        assertThat(CmsCourseParser.recognises(doc("course_view"))).isTrue()
+        assertThat(CmsHomeParser.recognises(maintenance)).isFalse()
+        assertThat(CmsSemestersParser.recognises(maintenance)).isFalse()
+        assertThat(CmsCourseParser.recognises(maintenance)).isFalse()
     }
 
     @Test

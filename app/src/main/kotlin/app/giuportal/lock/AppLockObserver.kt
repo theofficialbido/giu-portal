@@ -45,14 +45,44 @@ class AppLockObserver
         /** When the app left the foreground, on the clock that keeps counting while the phone sleeps. */
         private var stoppedAt: Long? = null
 
+        /** Stopped under a prompt, which may be the prompt's own screen or the user leaving: judged once it closes. */
+        private var stoppedInPrompt = false
+
+        private val afterPrompt =
+            object : Runnable {
+                override fun run() {
+                    if (BiometricGate.inProgress) {
+                        handler.postDelayed(this, PROMPT_RETURN_MILLIS)
+                    } else {
+                        handler.postDelayed(lock, promptGrace())
+                    }
+                }
+            }
+
+        /** At least long enough to come back from the prompt's screen, or a grace of 0 would undo a correct PIN. */
+        private fun promptGrace() = maxOf(current.lockGraceSeconds * MILLIS_PER_SECOND, PROMPT_RETURN_MILLIS)
+
         override fun onStop(owner: LifecycleOwner) {
-            if (!current.appLock || BiometricGate.inProgress) return
+            if (!current.appLock) return
+            if (BiometricGate.inProgress) {
+                stoppedInPrompt = true
+                handler.postDelayed(afterPrompt, PROMPT_RETURN_MILLIS)
+                return
+            }
             stoppedAt = SystemClock.elapsedRealtime()
             handler.postDelayed(lock, current.lockGraceSeconds * MILLIS_PER_SECOND)
         }
 
         override fun onStart(owner: LifecycleOwner) {
             handler.removeCallbacks(lock)
+            handler.removeCallbacks(afterPrompt)
+            val inPrompt = stoppedInPrompt
+            stoppedInPrompt = false
+            if (inPrompt && !BiometricGate.inProgress &&
+                SystemClock.elapsedRealtime() - BiometricGate.endedAt >= promptGrace()
+            ) {
+                session.get().lock()
+            }
             // The handler counts awake time only, so it may not have fired while the phone slept: check real time.
             val left = stoppedAt
             stoppedAt = null
@@ -63,3 +93,4 @@ class AppLockObserver
     }
 
 private const val MILLIS_PER_SECOND = 1_000L
+private const val PROMPT_RETURN_MILLIS = 5_000L

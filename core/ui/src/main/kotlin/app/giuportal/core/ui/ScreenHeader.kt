@@ -117,7 +117,8 @@ private fun HeaderBar(
                                 style = MaterialTheme.typography.bodySmall,
                                 color = GiuTheme.colors.inkMuted,
                                 textAlign = TextAlign.Center,
-                                maxLines = 1,
+                                // Two lines: the date and the sync time don't fit one on a narrow phone.
+                                maxLines = 2,
                                 overflow = TextOverflow.Ellipsis,
                             )
                         }

@@ -11,6 +11,7 @@ import app.giuportal.core.data.settings.ScheduleView
 import app.giuportal.core.data.settings.SettingsRepository
 import app.giuportal.core.data.sync.SyncEngine
 import app.giuportal.core.data.sync.SyncStatus
+import app.giuportal.core.data.sync.WidgetRefresher
 import app.giuportal.model.PortalSection
 import app.giuportal.model.ScheduleEdit
 import app.giuportal.model.SlotTimings
@@ -37,6 +38,7 @@ class ScheduleViewModel
         ready: ReadyData,
         private val settings: SettingsRepository,
         private val engine: SyncEngine,
+        private val widgets: Set<@JvmSuppressWildcards WidgetRefresher>,
     ) : ViewModel() {
         val status: StateFlow<SyncStatus> = engine.status
 
@@ -69,12 +71,21 @@ class ScheduleViewModel
             }
         }
 
-        fun save(edit: ScheduleEdit) = viewModelScope.launch { schedule.save(edit) }
+        fun save(edit: ScheduleEdit) =
+            viewModelScope.launch {
+                schedule.save(edit)
+                refreshWidgets()
+            }
 
         fun remove(
             day: DayOfWeek,
             slot: Int,
-        ) = viewModelScope.launch { schedule.remove(day, slot) }
+        ) = viewModelScope.launch {
+            schedule.remove(day, slot)
+            refreshWidgets()
+        }
+
+        private suspend fun refreshWidgets() = widgets.forEach { runCatching { it.refresh() } }
 
         fun markGuideSeen() = viewModelScope.launch { settings.update { it.copy(scheduleGuideSeen = true) } }
 

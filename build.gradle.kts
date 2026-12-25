@@ -1,3 +1,12 @@
+buildscript {
+    dependencies {
+        constraints {
+            // The Android Gradle plugin's own Guava, for the same reason as in `subprojects` below.
+            classpath(libs.guava)
+        }
+    }
+}
+
 plugins {
     alias(libs.plugins.android.application) apply false
     alias(libs.plugins.android.library) apply false
@@ -27,6 +36,16 @@ subprojects {
     configurations.matching { it.name == "detekt" }.configureEach {
         resolutionStrategy.eachDependency {
             if (requested.group == "org.jetbrains.kotlin") useVersion("2.0.21")
+        }
+    }
+    // Media3, Hilt, Robolectric, Truth and Android lint ask for Guava versions with CVE-2026-102554. Remove once they
+    // all ask for a fixed one.
+    configurations.configureEach {
+        resolutionStrategy.eachDependency {
+            if (requested.group == "com.google.guava" && requested.name == "guava") {
+                useVersion(rootProject.libs.versions.guava.get())
+                because("CVE-2026-102554 is fixed in 33.7.2")
+            }
         }
     }
     extensions.configure<org.jlleitschuh.gradle.ktlint.KtlintExtension> {

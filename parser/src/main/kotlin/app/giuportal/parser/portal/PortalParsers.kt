@@ -29,7 +29,8 @@ import java.time.LocalDate
 import kotlin.math.abs
 
 // Portal parsers: they read tables by header keywords rather than fixed selectors. Every one returns empty results
-// rather than throwing on a layout it does not recognise; only a sign-in page is an error.
+// rather than throwing on a layout it does not recognise; only a sign-in page is an error. `recognises` tells such a page
+// (a maintenance notice, a new layout) from one that really lists nothing.
 
 private const val MAX_ITEMS = 300
 
@@ -113,11 +114,19 @@ object ScheduleParser {
         ).distinctBy { listOf(it.day, it.slot, it.courseCode, it.courseName, it.group) }.take(MAX_ITEMS)
     }
 
+    fun recognises(doc: Document): Boolean = gridTable(doc) != null || listTable(doc) != null
+
+    private fun gridTable(doc: Document): HtmlTable? =
+        HtmlTables.all(doc).firstOrNull { t -> t.rows.count { row -> day(row.firstOrNull()?.text()) != null } >= 2 }
+
+    private fun listTable(doc: Document): HtmlTable? =
+        HtmlTables
+            .find(doc, listOf("day"), listOf("slot", "time", "period"), listOf("course", "subject"))
+            .firstOrNull()
+
     /** Rows are days, columns are slots (the usual timetable view). */
     private fun grid(doc: Document): List<ScheduleSlot> {
-        val table =
-            HtmlTables.all(doc).firstOrNull { t -> t.rows.count { row -> day(row.firstOrNull()?.text()) != null } >= 2 }
-                ?: return emptyList()
+        val table = gridTable(doc) ?: return emptyList()
         val slotColumns = table.headers.mapIndexedNotNull { i, h -> slotNumber(h)?.let { i to it } }.toMap()
         return table.rows.flatMap { row ->
             val day = day(row.firstOrNull()?.text()) ?: return@flatMap emptyList()
@@ -130,10 +139,7 @@ object ScheduleParser {
 
     /** One row per session with Day/Slot/Course columns. */
     private fun list(doc: Document): List<ScheduleSlot> {
-        val table =
-            HtmlTables
-                .find(doc, listOf("day"), listOf("slot", "time", "period"), listOf("course", "subject"))
-                .firstOrNull() ?: return emptyList()
+        val table = listTable(doc) ?: return emptyList()
         val dayCol = table.col("day")
         val slotCol = table.col("slot", "period", "time")
         val courseCol = table.col("course", "subject")
@@ -179,17 +185,23 @@ object ScheduleParser {
             ScheduleSlot(day, slot, code, courseName, type(type?.value ?: ""), Untrusted.text(tds[1], 40), "", group)
         }
 
-    /** Period times from the header ("First Period 8:30-10:00"), in column order; empty if none are shown. */
+    /**
+     * Period times from the header ("First Period 8:30-10:00"), in column order; empty if none are shown, or if a period
+     * between them has no time (dropping it would give every later period the wrong one).
+     */
     fun timings(
         html: String,
         url: String,
     ): List<SlotTime> = timings(Pages.parse(html, url))
 
     fun timings(doc: Document): List<SlotTime> {
-        val table = HtmlTables.all(doc).firstOrNull { t -> t.rows.count { day(it.firstOrNull()?.text()) != null } >= 2 }
-        return table?.headers.orEmpty().mapNotNull { h ->
-            PortalDates.times(h).takeIf { it.size == 2 }?.let { SlotTime(it[0], it[1]) }
-        }
+        val times =
+            gridTable(doc)?.headers.orEmpty().map { h ->
+                PortalDates.times(h).takeIf { it.size == 2 }?.let { SlotTime(it[0], it[1]) }
+            }
+        // The first column is the day's, so it has no time.
+        val periods = (if (times.firstOrNull() == null) times.drop(1) else times).dropLastWhile { it == null }
+        return if (null in periods) emptyList() else periods.filterNotNull()
     }
 
     private fun cellSlot(
@@ -240,18 +252,23 @@ object ScheduleParser {
     private val PROJECT_WORD = Regex("""\bproject""")
 }
 
+private fun examTables(doc: Document) = HtmlTables.findLenient(doc, listOf("course", "subject"), listOf("date", "day"))
+
 object ExamsParser {
     fun parse(
         html: String,
         url: String,
-    ): List<Exam> {
-        val doc = Pages.parse(html, url)
+    ): List<Exam> = parse(Pages.parse(html, url))
+
+    fun recognises(doc: Document): Boolean = examTables(doc).isNotEmpty()
+
+    fun parse(doc: Document): List<Exam> {
         Pages.requireSignedIn(doc)
         // The real page (ViewExamSeat_m) was only ever captured empty: a "Table2" whose header row is td>b cells
         // "Course Name - Season | Exam Day | Date | Start Time | End Time | Hall | Seat | Exam Type". So rows are read
         // defensively: cells are realigned when their count differs from the header's, and the whole row is
         // searched for a date and times when the columns don't give them.
-        val tables = HtmlTables.findLenient(doc, listOf("course", "subject"), listOf("date", "day"))
+        val tables = examTables(doc)
         return tables
             .flatMap { t ->
                 val cols = Columns(t)
@@ -460,15 +477,21 @@ object ExamsParser {
         if (strict && name.isEmpty()) return null
         val clean = PortalDates.stripMidnight(text)
         val times = PortalDates.times(clean)
+        val date = matchWeekday(PortalDates.date(text), WEEKDAY.find(text)?.value.orEmpty())
+        val printed = Untrusted.text(clean, Untrusted.SHORT)
         return Exam(
             courseCode = code,
             courseName = name,
             type = "",
-            date = matchWeekday(PortalDates.date(text), WEEKDAY.find(text)?.value.orEmpty()),
+            date = date,
             start = times.getOrNull(0),
             end = times.getOrNull(1),
             hall = label(HALL_LABEL, text),
             seat = label(SEAT_LABEL, text),
+            // Without its printed text a list of these looks like one cached before exams kept it, and new ones in it
+            // would never be announced. Only shown when the date or time couldn't be read, so not set then.
+            dateText = if (date != null) printed else "",
+            timeText = if (times.isNotEmpty()) printed else "",
         )
     }
 
@@ -499,6 +522,9 @@ data class CoursePicker(
     val selected: String?,
 )
 
+/** A dropdown, even one without courses: only the page itself has one. */
+private fun hasPicker(doc: Document): Boolean = AspNetForm.parse(doc)?.selects?.isNotEmpty() == true
+
 private fun coursePicker(doc: Document): CoursePicker? {
     val form = AspNetForm.parse(doc) ?: return null
     val (name, options) =
@@ -523,8 +549,8 @@ data class GradesPage(
 )
 
 object GradesParser {
-    /** "8.5 / 10", or "/ 10" while an item isn't graded yet (score stays empty). */
-    private val FRACTION = Regex("""^\s*([\d.]*)\s*/\s*([\d.]+)\s*$""")
+    /** "8.5 / 10" (or "8,5 / 10"), or "/ 10" while an item isn't graded yet (score stays empty). */
+    private val FRACTION = Regex("""^\s*([\d.,]*)\s*/\s*([\d.,]+)\s*$""")
     private val MIDTERM = Regex("""mid[\s\-_]*term""", RegexOption.IGNORE_CASE)
     private val HEADING = Regex("""h[1-6]""")
     private val PERCENT = Regex("""^\s*(\d+(?:[.,]\d+)?)\s*%?\s*$""")
@@ -534,15 +560,18 @@ object GradesParser {
         url: String,
     ): GradesPage = parse(Pages.parse(html, url))
 
+    fun recognises(doc: Document): Boolean = hasPicker(doc) || gradeTables(doc).isNotEmpty()
+
+    private fun gradeTables(doc: Document) =
+        HtmlTables.find(
+            doc,
+            listOf("element", "quiz", "assignment", "item", "name", "course"),
+            listOf("grade", "score", "mark", "percentage"),
+        )
+
     fun parse(doc: Document): GradesPage {
         Pages.requireSignedIn(doc)
-        val (midtermTables, tables) =
-            HtmlTables
-                .find(
-                    doc,
-                    listOf("element", "quiz", "assignment", "item", "name", "course"),
-                    listOf("grade", "score", "mark", "percentage"),
-                ).partition(::isMidtermTable)
+        val (midtermTables, tables) = gradeTables(doc).partition(::isMidtermTable)
         val items =
             tables.flatMap { t ->
                 val nameCol = t.col("element", "item", "name", "quiz", "assignment", "course")
@@ -556,10 +585,14 @@ object GradesParser {
                             .distinct()
                             .joinToString(" · ")
                     val raw = t.cell(row, gradeCol, Untrusted.SHORT)
-                    if (name.isBlank() || raw.isBlank()) return@mapNotNull null
+                    // No grade in it yet: listed as pending, but only for a full row that names its item (not a pager).
+                    val item = t.cell(row, nameCol, Untrusted.SHORT)
+                    val nothing = raw.isBlank() && (item.isBlank() || row.size < t.headers.size)
+                    if (name.isBlank() || nothing) return@mapNotNull null
                     val frac = FRACTION.find(raw)
                     if (frac != null) {
-                        GradeItem(name, frac.groupValues[1], frac.groupValues[2])
+                        val (score, outOf) = frac.destructured
+                        GradeItem(name, score.replace(',', '.'), outOf.replace(',', '.'))
                     } else {
                         GradeItem(name, raw, t.cell(row, outOfCol, Untrusted.SHORT))
                     }
@@ -613,6 +646,8 @@ data class AttendancePage(
 object AttendanceParser {
     private val SESSION_TYPE = Regex("""(?i)\b(Lecture|Tutorial|Lab|Practical|Project)\b""")
     private val SLOT = Regex("""(?i)\bSlot\s*(\d{1,2})\b""")
+    private val EXCUSE_REFUSED = Regex("""\bun-?excus|\bnot\s+(?:excus|accepted)|\bno\s+excuse|\breject""")
+    private val NOT_THERE = Regex("""\bnot\s+(?:attend|present)|\bunattended""")
 
     /** The legend under GIU's absence report. */
     internal fun levelName(level: String): String =
@@ -628,6 +663,9 @@ object AttendanceParser {
         html: String,
         url: String,
     ): AttendancePage = parse(Pages.parse(html, url))
+
+    fun recognises(doc: Document): Boolean =
+        hasPicker(doc) || HtmlTables.find(doc, listOf("attendance", "status", "attended")).isNotEmpty()
 
     fun parse(doc: Document): AttendancePage {
         Pages.requireSignedIn(doc)
@@ -685,8 +723,9 @@ object AttendanceParser {
     internal fun status(text: String): AttendanceStatus {
         val t = text.lowercase()
         return when {
+            EXCUSE_REFUSED.containsMatchIn(t) -> AttendanceStatus.ABSENT
             "excus" in t || "accepted" in t -> AttendanceStatus.EXCUSED
-            "absent" in t || t == "a" || t == "x" -> AttendanceStatus.ABSENT
+            "absent" in t || NOT_THERE.containsMatchIn(t) || t == "a" || t == "x" -> AttendanceStatus.ABSENT
             "attend" in t || "present" in t || t == "p" || t == "✓" -> AttendanceStatus.ATTENDED
             else -> AttendanceStatus.UNKNOWN
         }
@@ -722,8 +761,8 @@ object TranscriptParser {
                     val courses =
                         t.rows.mapNotNull { row ->
                             val rowText = row.joinToString(" ") { it.text() }
-                            GPA_VALUE.find(rowText)?.let {
-                                gpa = it.groupValues[1]
+                            if (GPA_VALUE.containsMatchIn(rowText)) {
+                                semesterGpa(rowText)?.let { gpa = it }
                                 return@mapNotNull null
                             }
                             val (code, name) = splitCourse(t.cell(row, courseCol))
@@ -737,14 +776,7 @@ object TranscriptParser {
                             )
                         }
                     val title = semesterTitle(t.element) ?: "Semester ${index + 1}"
-                    if (gpa.isEmpty()) {
-                        gpa =
-                            GPA_VALUE
-                                .find(followingText(t.element))
-                                ?.groupValues
-                                ?.get(1)
-                                .orEmpty()
-                    }
+                    if (gpa.isEmpty()) gpa = semesterGpa(followingText(t.element)).orEmpty()
                     TranscriptSemester(title, courses, gpa)
                 }.filter { it.courses.isNotEmpty() }
         val cumulative =
@@ -756,6 +788,9 @@ object TranscriptParser {
                 .orEmpty()
         return Transcript(semesters, cumulative)
     }
+
+    /** The GPA in [text] that isn't the cumulative one. */
+    private fun semesterGpa(text: String): String? = GPA_VALUE.find(text.replace(CUMULATIVE, " "))?.groupValues?.get(1)
 
     /** The nearest text before the table that names a season ("Winter 2024"). */
     private fun semesterTitle(table: Element): String? {
@@ -779,15 +814,20 @@ object TranscriptParser {
 object FinancialsParser {
     private val PAYMENT_ORDER = Regex("(?i)(installment|payment)$")
 
-    // A whole word, then a number that starts with a digit: not "Overdue 3 items", not "balance." (a full stop).
+    // A whole word, then a number that starts with a digit: not "Overdue 3 items", not "balance." (a full stop), and
+    // not a date ("Due 1/3/2025").
     private val BALANCE =
-        Regex("""(?i)(?:total\s+)?\b(?:balance|due|outstanding)\s*:?\s*([-+]?\d[\d.,]*\s*(?:EGP|LE|EUR|€)?)""")
+        Regex(
+            """(?i)(?:total\s+)?\b(?:balance|due|outstanding)\s*:?\s*""" +
+                """([-+]?\d[\d.,]*+(?!\s*[/\-]\s*\d)\s*(?:EGP|LE|EUR|€)?)""",
+        )
 
     fun parse(
         html: String,
         url: String,
-    ): Financials {
-        val doc = Pages.parse(html, url)
+    ): Financials = parse(Pages.parse(html, url))
+
+    fun parse(doc: Document): Financials {
         Pages.requireSignedIn(doc)
         val items =
             HtmlTables
@@ -808,10 +848,9 @@ object FinancialsParser {
                     }
                 }
         val balance =
-            BALANCE
-                .find(
-                    Untrusted.text(doc.body().text(), Untrusted.LONG),
-                )?.groupValues
+            balanceTexts(doc)
+                .firstNotNullOfOrNull { BALANCE.find(it) }
+                ?.groupValues
                 ?.get(1)
                 ?.trim()
                 .orEmpty()
@@ -830,6 +869,20 @@ object FinancialsParser {
             }
         return Financials((items + orders).take(MAX_ITEMS), Untrusted.text(balance, 40))
     }
+
+    /**
+     * The page's text outside its data tables, then each table row by itself: read as one text, a "Balance" header is
+     * followed by the first row's number.
+     */
+    private fun balanceTexts(doc: Document): List<String> {
+        val outside = doc.body().clone()
+        outside.select(DATA_TABLE).remove()
+        val rows = doc.select(DATA_TABLE).flatMap { it.select("tr") }
+        return (listOf(outside) + rows).map { Untrusted.text(it, Untrusted.LONG) }
+    }
+
+    /** A table with no table inside it; the others only lay the page out. */
+    private const val DATA_TABLE = "table:not(:has(table))"
 }
 
 object EvaluationParser {
@@ -837,8 +890,9 @@ object EvaluationParser {
     fun parse(
         html: String,
         url: String,
-    ): List<EvaluationTarget> {
-        val doc = Pages.parse(html, url)
+    ): List<EvaluationTarget> = parse(Pages.parse(html, url))
+
+    fun parse(doc: Document): List<EvaluationTarget> {
         Pages.requireSignedIn(doc)
         val fromSelects =
             AspNetForm
@@ -876,7 +930,13 @@ object EvaluationParser {
                     }
                 }
             }
-        return (fromSelects + fromTables).distinctBy { it.id }.take(MAX_ITEMS)
+        // A course and a staff member can have the same option value: the later one gets an id of its own.
+        val all = (fromSelects + fromTables).distinct()
+        val firstWithId = all.asReversed().associateBy { it.id }
+        return all
+            .map { if (firstWithId[it.id] === it) it else it.copy(id = hash(it.id + it.courseName + it.staffName)) }
+            .distinctBy { it.id }
+            .take(MAX_ITEMS)
     }
 }
 
@@ -928,7 +988,17 @@ object NotificationsParser {
                     )
                 }
             }
-        return (fromTables + fromCards).distinctBy { it.id }.take(MAX_ITEMS)
+        return (separate(fromTables) + fromCards).distinctBy { it.id }.take(MAX_ITEMS)
+    }
+
+    /**
+     * The id leaves the body out, so two notices with the same title, date and sender share one. The last (the oldest on
+     * a newest-first page) keeps it, as it may be marked read under it; the others add their body to theirs.
+     */
+    private fun separate(notices: List<PortalNotification>): List<PortalNotification> {
+        val all = notices.distinct()
+        val lastWithId = all.associateBy { it.id }
+        return all.map { if (lastWithId[it.id] === it) it else it.copy(id = hash(it.id + it.body)) }
     }
 }
 

@@ -133,7 +133,7 @@ internal fun SlotEditSheet(
             MutedText(
                 listOfNotNull(
                     target.day.getDisplayName(TextStyle.FULL, Locale.ENGLISH),
-                    "period ${target.slot}",
+                    "slot ${target.slot}",
                     timeLabel,
                 ).joinToString(", "),
             )
@@ -314,7 +314,7 @@ private fun GuideLine(
     text: String,
 ) {
     Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.Top) {
-        Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+        Icon(icon, contentDescription = null, tint = GiuTheme.colors.signalText)
         Text(text, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
     }
 }

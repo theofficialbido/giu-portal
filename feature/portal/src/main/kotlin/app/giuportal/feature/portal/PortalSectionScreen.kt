@@ -199,8 +199,13 @@ private fun PortalSection.emptyCopy(): Pair<String, String> =
 
 /** Empty state with the section icon and the action that fills it. */
 @Composable
-internal fun SectionEmpty(chrome: SectionChrome) {
-    if (chrome.loading) {
+internal fun SectionEmpty(
+    chrome: SectionChrome,
+    /** The view's cached copy hasn't arrived yet. */
+    pending: Boolean = false,
+) {
+    // A fetch time without data means the saved copy is still being decoded, not that there is none.
+    if (chrome.loading || (pending && chrome.updated != null)) {
         SkeletonCards()
         return
     }

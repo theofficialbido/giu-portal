@@ -1,9 +1,11 @@
 package app.giuportal.parser.portal
 
 import app.giuportal.model.AttendanceStatus
+import app.giuportal.model.PortalNotification
 import app.giuportal.model.PortalSection
 import app.giuportal.model.SlotType
 import app.giuportal.parser.Fixtures
+import app.giuportal.parser.Pages
 import app.giuportal.parser.SignedOutException
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
@@ -41,6 +43,22 @@ class PortalParsersTest {
         assertThat(lab.type).isEqualTo(SlotType.LAB)
         assertThat(lab.location).isEqualTo("C7.203")
         assertThat(slots.none { it.day == DayOfWeek.SATURDAY && it.slot == 2 }).isTrue() // "Free"
+    }
+
+    @Test
+    fun `a period without a time doesn't shift the later ones`() {
+        fun timings(vararg headers: String): List<LocalTime> {
+            val head = headers.joinToString("") { "<th>$it</th>" }
+            val rows = listOf("Saturday", "Sunday").joinToString("") { "<tr><td>$it</td><td>Free</td></tr>" }
+            return ScheduleParser.timings("<table><tr><th>Day</th>$head</tr>$rows</table>", base).map { it.start }
+        }
+        val first = "First 8:30-10:00"
+        val third = "Third 12:00-13:30"
+        assertThat(timings(first, "Second 10:15-11:45", "Notes"))
+            .containsExactly(LocalTime.of(8, 30), LocalTime.of(10, 15))
+            .inOrder()
+        assertThat(timings(first, "Second", third)).isEmpty()
+        assertThat(timings("First", third)).isEmpty()
     }
 
     @Test
@@ -162,6 +180,7 @@ class PortalParsersTest {
         assertThat(exam.date).isEqualTo(LocalDate.of(2026, 11, 28))
         assertThat(exam.start).isEqualTo(LocalTime.of(9, 0))
         assertThat(exam.end).isEqualTo(LocalTime.of(11, 0))
+        assertThat(exam.dateText).isNotEmpty() // or its list passes for one cached by the older parser
         assertThat(exam.hall).isEqualTo("H12")
         assertThat(exam.seat).isEqualTo("33")
     }
@@ -236,6 +255,19 @@ class PortalParsersTest {
     }
 
     @Test
+    fun `ungraded items are listed, and a decimal comma is read`() {
+        val html =
+            "<html><body><table><tr><th>Quiz/Assignment</th><th>Element Name</th><th>Grade</th></tr>" +
+                "<tr><td>Quiz</td><td>Quiz 1</td><td>8,5 / 10</td></tr>" +
+                "<tr><td>Quiz</td><td>Quiz 2</td><td></td></tr>" +
+                "<tr><td>Quiz</td><td></td><td></td></tr>" +
+                "<tr><td colspan=\"3\">1 2 3</td></tr></table></body></html>"
+        assertThat(GradesParser.parse(html, base).items.map { Triple(it.name, it.score, it.outOf) })
+            .containsExactly(Triple("Quiz · Quiz 1", "8.5", "10"), Triple("Quiz · Quiz 2", "", ""))
+            .inOrder()
+    }
+
+    @Test
     fun `midterm results are read apart from the course's grades`() {
         val html =
             "<html><body>" +
@@ -270,10 +302,22 @@ class PortalParsersTest {
     }
 
     @Test
+    fun `a negated attendance status is an absence`() {
+        listOf("Not attended", "Unexcused", "Absent (unexcused)", "Excuse not accepted", "Not present").forEach {
+            assertWithMessage(it).that(AttendanceParser.status(it)).isEqualTo(AttendanceStatus.ABSENT)
+        }
+        assertThat(AttendanceParser.status("Absent (Excused)")).isEqualTo(AttendanceStatus.EXCUSED)
+        assertThat(AttendanceParser.status("Excuse accepted")).isEqualTo(AttendanceStatus.EXCUSED)
+        assertThat(AttendanceParser.status("Attended")).isEqualTo(AttendanceStatus.ATTENDED)
+    }
+
+    @Test
     fun `transcript`() {
         val t = TranscriptParser.parse(fixture("transcript"), base)
         assertThat(t.semesters.map { it.title }).containsExactly("Winter 2024", "Spring 2025").inOrder()
         assertThat(t.semesters[0].semesterGpa).isEqualTo("1.7")
+        // Only the cumulative GPA follows the last semester, and it isn't that semester's.
+        assertThat(t.semesters[1].semesterGpa).isEmpty()
         assertThat(t.semesters[0].courses[0].creditHours).isEqualTo("6")
         assertThat(t.cumulativeGpa).isEqualTo("1.85")
     }
@@ -296,6 +340,31 @@ class PortalParsersTest {
     }
 
     @Test
+    fun `notices that differ only in their text are all kept`() {
+        fun parse(vararg bodies: String): List<PortalNotification> {
+            val rows = bodies.joinToString("") { "<tr><td>Quiz</td><td>Dr. A</td><td>5/9/2025</td><td>$it</td></tr>" }
+            val head = "<tr><th>Title</th><th>Staff</th><th>Date</th><th>Body</th></tr>"
+            return NotificationsParser.parse("<html><body><table>$head$rows</table></body></html>", base)
+        }
+        val alone = parse("Moved to H1").single()
+        val both = parse("Moved to H2", "Moved to H1", "Moved to H1")
+        assertThat(both.map { it.body }).containsExactly("Moved to H2", "Moved to H1").inOrder()
+        assertThat(both[1].id).isEqualTo(alone.id)
+        assertThat(both[0].id).isNotEqualTo(alone.id)
+    }
+
+    @Test
+    fun `a course and a staff member with the same option value are both listed`() {
+        val html =
+            "<html><body><form action=\"E.aspx\"><input type=\"hidden\" name=\"__VIEWSTATE\" value=\"x\">" +
+                "<select name=\"course\"><option value=\"11\">CSEN601</option></select>" +
+                "<select name=\"staff\"><option value=\"11\">Dr. A</option></select></form></body></html>"
+        val targets = EvaluationParser.parse(html, base + "E.aspx")
+        assertThat(targets.map { it.courseName + it.staffName }).containsExactly("CSEN601", "Dr. A").inOrder()
+        assertThat(targets.map { it.id }.toSet()).hasSize(2)
+    }
+
+    @Test
     fun `unknown layouts give empty results, not crashes`() {
         val html =
             "<html><body><span id=\"ContentPlaceHolderright_ContentPlaceHoldercontent_LabelFullName\">x</span>" +
@@ -304,6 +373,23 @@ class PortalParsersTest {
         assertThat(ExamsParser.parse(html, base)).isEmpty()
         assertThat(GradesParser.parse(html, base).items).isEmpty()
         assertThat(TranscriptParser.parse(html, base).semesters).isEmpty()
+    }
+
+    @Test
+    fun `a page that lists nothing is told from one that isn't the section's`() {
+        fun doc(html: String) = Pages.parse(html, base)
+        val maintenance = doc("<html><body><h1>Under maintenance</h1><table><tr><td>Sorry</td></tr></table>")
+        assertThat(ScheduleParser.recognises(maintenance)).isFalse()
+        assertThat(ExamsParser.recognises(maintenance)).isFalse()
+        assertThat(GradesParser.recognises(maintenance)).isFalse()
+        assertThat(AttendanceParser.recognises(maintenance)).isFalse()
+        assertThat(Pages.hasUser(maintenance)).isFalse()
+
+        assertThat(ScheduleParser.recognises(doc(fixture("schedule")))).isTrue()
+        assertThat(ExamsParser.recognises(doc("<html><body><table>$examSeatHeader</table></body></html>"))).isTrue()
+        assertThat(GradesParser.recognises(doc(fixture("grades")))).isTrue()
+        assertThat(AttendanceParser.recognises(doc(fixture("attendance")))).isTrue()
+        assertThat(Pages.hasUser(doc(fixture("financials")))).isTrue()
     }
 
     @Test
@@ -319,6 +405,10 @@ class PortalParsersTest {
             assertThat(PortalDates.date(it)).isEqualTo(LocalDate.of(2025, 6, 14))
         }
         assertThat(PortalDates.date("not a date")).isNull()
+        // An hour after a date without a year isn't its year.
+        assertThat(PortalDates.date("25 Nov 14:00")).isNull()
+        assertThat(PortalDates.date("25 Nov 10 AM")).isNull()
+        assertThat(PortalDates.date("25-Nov-26 14:00")).isEqualTo(LocalDate.of(2026, 11, 25))
         assertThat(PortalDates.times("9:00 AM - 1:30 PM")).containsExactly(LocalTime.of(9, 0), LocalTime.of(13, 30))
     }
 

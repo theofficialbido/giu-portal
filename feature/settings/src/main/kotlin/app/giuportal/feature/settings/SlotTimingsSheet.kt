@@ -14,13 +14,17 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TimePicker
 import androidx.compose.material3.TimePickerDefaults
+import androidx.compose.material3.TimePickerLayoutType
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.SnapshotStateList
+import androidx.compose.runtime.toMutableStateList
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.contentDescription
@@ -48,6 +52,17 @@ private const val DEFAULT_BREAK_MIN = 15L
 
 private enum class Edge { START, END }
 
+private val SlotListSaver =
+    listSaver<SnapshotStateList<SlotTime>, Int>(
+        save = { list -> list.flatMap { listOf(it.start.toSecondOfDay(), it.end.toSecondOfDay()) } },
+        restore = { seconds ->
+            seconds
+                .chunked(2) { (start, end) ->
+                    SlotTime(LocalTime.ofSecondOfDay(start.toLong()), LocalTime.ofSecondOfDay(end.toLong()))
+                }.toMutableStateList()
+        },
+    )
+
 /**
  * Sets each period's start and end (for Ramadan or a moved period). Saving switches the app to these times until
  * "Use the portal's times" is chosen; reminders, the board and the widget follow them.
@@ -61,8 +76,9 @@ internal fun SlotTimingsSheet(
     onReset: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val slots = remember { mutableStateListOf<SlotTime>().apply { addAll(current.slots) } }
-    var picking by remember { mutableStateOf<Pair<Int, Edge>?>(null) }
+    // Saved, so turning the phone keeps the edits that haven't been saved yet.
+    val slots = rememberSaveable(saver = SlotListSaver) { current.slots.toMutableStateList() }
+    var picking by rememberSaveable { mutableStateOf<Pair<Int, Edge>?>(null) }
     val problems = slots.mapIndexedNotNull { i, s -> if (s.end <= s.start) i else null }.toSet()
 
     GlassSheet(onDismissRequest = onDismiss, title = "Slot timings") {
@@ -91,13 +107,13 @@ internal fun SlotTimingsSheet(
                         style = MaterialTheme.typography.titleLarge.tabular(),
                         modifier = Modifier.width(28.dp),
                     )
-                    TimeButton(s.start, "Period ${i + 1} starts") { picking = i to Edge.START }
+                    TimeButton(s.start, "Slot ${i + 1} starts") { picking = i to Edge.START }
                     Text("to", style = MaterialTheme.typography.bodyMedium, color = GiuTheme.colors.inkMuted)
-                    TimeButton(s.end, "Period ${i + 1} ends") { picking = i to Edge.END }
+                    TimeButton(s.end, "Slot ${i + 1} ends") { picking = i to Edge.END }
                 }
                 if (i in problems) {
                     Text(
-                        "Period ${i + 1} ends before it starts",
+                        "Slot ${i + 1} ends before it starts",
                         style = MaterialTheme.typography.bodySmall,
                         color = GiuTheme.colors.danger,
                     )
@@ -105,7 +121,7 @@ internal fun SlotTimingsSheet(
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 SecondaryButton(
-                    text = "Add a period",
+                    text = "Add a slot",
                     enabled = slots.size < MAX_PERIODS,
                     onClick = {
                         val start = slots.lastOrNull()?.end?.plusMinutes(DEFAULT_BREAK_MIN) ?: LocalTime.of(8, 30)
@@ -172,7 +188,8 @@ private fun TimeDialog(
             PrimaryButton(text = "OK", onClick = { onPick(LocalTime.of(state.hour, state.minute)) })
         },
         dismissButton = { SecondaryButton(text = "Cancel", onClick = onDismiss) },
-        text = { TimePicker(state, colors = glassTimePickerColors()) },
+        // The side-by-side landscape layout is wider than the dialog and gets clipped.
+        text = { TimePicker(state, colors = glassTimePickerColors(), layoutType = TimePickerLayoutType.Vertical) },
     )
 }
 

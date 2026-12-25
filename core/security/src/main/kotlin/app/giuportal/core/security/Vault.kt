@@ -7,6 +7,8 @@ import java.io.DataOutputStream
 import java.io.File
 import java.io.FileOutputStream
 import java.security.GeneralSecurityException
+import java.security.UnrecoverableKeyException
+import javax.crypto.AEADBadTagException
 import javax.crypto.Cipher
 import javax.crypto.SecretKey
 
@@ -20,13 +22,22 @@ class VaultSecrets(
     val ntHash: ByteArray,
     val databaseKey: ByteArray,
 ) {
+    private var wiped = false
+
+    @Synchronized
     fun wipe() {
+        wiped = true
         ntHash.fill(0)
         databaseKey.fill(0)
     }
 
-    /** The caller zeroes the result; the stream's own buffer is zeroed here. */
+    /**
+     * The caller zeroes the result; the stream's own buffer is zeroed here. Fails once [wipe]d (the app locked while a
+     * setting was being changed): a vault of zeros would replace the real one, and with it the only database key.
+     */
+    @Synchronized
     internal fun encode(): ByteArray {
+        check(!wiped) { "the app locked" }
         // Big enough up front (modified UTF-8 is at most 3 bytes a char) so the buffer never grows and leaves a copy.
         val strings = MAX_UTF_BYTES * (user.length + domain.length)
         val capacity = LENGTH_PREFIX * 4 + strings + ntHash.size + databaseKey.size
@@ -69,6 +80,15 @@ class VaultSecrets(
             }
     }
 }
+
+/**
+ * True when this failure to open the vault is final: its key is gone, or the file is damaged. Any other Keystore error
+ * (busy, timed out) can pass, and the vault may well open on the next try.
+ */
+fun Throwable.isVaultLost(): Boolean =
+    this is KeyPermanentlyInvalidatedException || this is AEADBadTagException || this is CorruptSealException ||
+        // How older Android versions report an invalidated key.
+        (this is UnrecoverableKeyException && cause is KeyPermanentlyInvalidatedException)
 
 enum class Protection(
     internal val code: Byte,
@@ -117,7 +137,25 @@ class VaultStore(
 
     /** Step 1 of turning the app lock on: authenticate this cipher with BiometricPrompt, then call [storeUser]. */
     fun userEncryptCipher(): Cipher =
-        AesGcm.encryptCipher(keys.getOrCreate(KeyAliases.VAULT_USER, requireUserAuth = true))
+        try {
+            newUserCipher()
+        } catch (e: KeyPermanentlyInvalidatedException) {
+            replaceDeadUserKey(e)
+        } catch (e: UnrecoverableKeyException) {
+            replaceDeadUserKey(e)
+        }
+
+    /**
+     * A key left by a prompt that was cancelled dies when a fingerprint is added: replaces it, unless it is the one the
+     * vault is under. Only a dead one, as a second tap must not delete the key of a prompt still showing.
+     */
+    private fun replaceDeadUserKey(failure: GeneralSecurityException): Cipher {
+        if (protection() == Protection.USER) throw failure
+        keys.delete(KeyAliases.VAULT_USER)
+        return newUserCipher()
+    }
+
+    private fun newUserCipher() = AesGcm.encryptCipher(keys.getOrCreate(KeyAliases.VAULT_USER, requireUserAuth = true))
 
     fun storeUser(
         authenticatedCipher: Cipher,
@@ -164,7 +202,7 @@ class VaultStore(
         try {
             VaultSecrets.decode(plain)
         } catch (e: java.io.IOException) {
-            throw GeneralSecurityException("corrupt vault", e)
+            throw CorruptSealException("corrupt vault", e)
         } finally {
             plain.fill(0)
         }

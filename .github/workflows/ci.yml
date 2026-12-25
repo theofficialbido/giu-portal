@@ -1,7 +1,7 @@
 # Merge gates: wrapper validation, dependency verification (implicit in every Gradle run), unit tests, Android lint
 # with security checks as errors, detekt, ktlint, OSV-Scanner, and a reproducible-release check.
 # Actions are pinned to commit SHAs; Renovate keeps them current.
-name: CI
+name: Checks
 
 on:
   push:
@@ -12,12 +12,13 @@ permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.ref }}
+  group: checks-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
   wrapper:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: gradle/actions/wrapper-validation@3f5f9adaf7d9fecd50b5935e54106014257a94e6 # v6.4.0
@@ -66,6 +67,7 @@ jobs:
 
   osv-scanner:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       # Reads gradle/verification-metadata.xml, which lists every resolved artifact and version.

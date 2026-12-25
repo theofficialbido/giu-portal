@@ -17,11 +17,14 @@ import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.RadioButtonUnchecked
 import androidx.compose.material.icons.outlined.Restore
 import androidx.compose.material.icons.outlined.VisibilityOff
+import androidx.compose.material3.ButtonColors
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -71,14 +74,10 @@ internal fun NotificationsView(
     vm: PortalViewModel,
     chrome: SectionChrome,
 ) {
-    val all =
-        vm.notifications
-            .collectAsStateWithLifecycle()
-            .value
-            ?.value
-            .orEmpty()
+    val cached = vm.notifications.collectAsStateWithLifecycle().value
+    val all = cached?.value.orEmpty()
     val marks by vm.notificationMarks.collectAsStateWithLifecycle()
-    if (all.isEmpty()) return SectionEmpty(chrome)
+    if (all.isEmpty()) return SectionEmpty(chrome, pending = cached == null)
 
     val feedback = rememberFeedback()
     val haptics = rememberHaptics()
@@ -89,6 +88,8 @@ internal fun NotificationsView(
     val hiddenCount = all.count { it.id in marks.hidden }
     // Nothing hidden means nothing to look at in Hidden mode.
     val inHidden = hiddenMode && hiddenCount > 0
+    // Leave the mode too, or hiding something later would jump straight into the hidden view.
+    LaunchedEffect(hiddenCount == 0) { if (hiddenCount == 0) hiddenMode = false }
     val shown = all.visibleFor(marks, hiddenOnly = inHidden)
     val unread = shown.filter { it.isUnread(marks) }
     // A selected row that was hidden, restored or removed by a refresh leaves the selection.
@@ -217,6 +218,7 @@ internal fun NotificationsView(
             },
             confirmButton = {
                 TextButton(
+                    colors = accentTextButtonColors(),
                     onClick = {
                         hide(ids)
                         selectedIds = emptyList()
@@ -224,7 +226,9 @@ internal fun NotificationsView(
                     },
                 ) { Text("Hide") }
             },
-            dismissButton = { TextButton(onClick = { confirmHide = null }) { Text("Cancel") } },
+            dismissButton = {
+                TextButton(onClick = { confirmHide = null }, colors = accentTextButtonColors()) { Text("Cancel") }
+            },
         )
     }
 }
@@ -251,11 +255,13 @@ private fun NotificationSummary(
             style = MaterialTheme.typography.titleMedium,
             modifier = Modifier.weight(1f),
         )
-        if (!inHidden && unreadCount > 0) TextButton(onClick = onMarkAllRead) { Text("Mark all read") }
+        if (!inHidden && unreadCount > 0) {
+            TextButton(onClick = onMarkAllRead, colors = accentTextButtonColors()) { Text("Mark all read") }
+        }
         if (inHidden) {
-            TextButton(onClick = onToggleHidden) { Text("Back to list") }
+            TextButton(onClick = onToggleHidden, colors = accentTextButtonColors()) { Text("Back to list") }
         } else if (hiddenCount > 0) {
-            TextButton(onClick = onToggleHidden) { Text("Hidden ($hiddenCount)") }
+            TextButton(onClick = onToggleHidden, colors = accentTextButtonColors()) { Text("Hidden ($hiddenCount)") }
         }
     }
 }
@@ -388,3 +394,8 @@ private fun NotificationRow(
         )
     }
 }
+
+/** Text buttons in the accent's readable shade: the accent itself is too pale as text in light mode. */
+@Composable
+private fun accentTextButtonColors(): ButtonColors =
+    ButtonDefaults.textButtonColors(contentColor = GiuTheme.colors.signalText)

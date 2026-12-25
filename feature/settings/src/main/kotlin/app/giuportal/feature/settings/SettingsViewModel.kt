@@ -176,6 +176,7 @@ class SettingsViewModel
         fun setSlotTimings(timings: SlotTimings) =
             viewModelScope.launch {
                 settingsRepository.update { it.copy(slotTimings = timings, slotTimingsAuto = false) }
+                refreshWidgets()
             }
 
         /** Back to the portal's own timings (or the defaults until the first sync). */
@@ -184,6 +185,7 @@ class SettingsViewModel
                 settingsRepository.update {
                     it.copy(slotTimings = it.portalSlotTimings ?: SlotTimings.Default, slotTimingsAuto = true)
                 }
+                refreshWidgets()
             }
 
         fun markWhatsNewSeen(version: Int) =

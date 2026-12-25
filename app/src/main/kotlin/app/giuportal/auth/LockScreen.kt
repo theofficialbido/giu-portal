@@ -1,6 +1,5 @@
 package app.giuportal.auth
 
-import android.security.keystore.KeyPermanentlyInvalidatedException
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -11,7 +10,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Fingerprint
 import androidx.compose.material.icons.outlined.Lock
@@ -38,10 +39,13 @@ import app.giuportal.core.data.wipe.WipeManager
 import app.giuportal.core.security.AuthResult
 import app.giuportal.core.security.BiometricGate
 import app.giuportal.core.security.Protection
+import app.giuportal.core.security.isVaultLost
 import app.giuportal.core.ui.Banner
 import app.giuportal.core.ui.GlassDefaults
+import app.giuportal.core.ui.GlassDialog
 import app.giuportal.core.ui.PrimaryButton
 import app.giuportal.core.ui.SecondaryButton
+import app.giuportal.core.ui.TonalButton
 import app.giuportal.core.ui.Tone
 import app.giuportal.core.ui.findActivity
 import app.giuportal.core.ui.glass
@@ -52,7 +56,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.security.GeneralSecurityException
 import javax.crypto.Cipher
 import javax.inject.Inject
 
@@ -98,21 +101,24 @@ fun LockScreen(
 
     // The key could not be used for some other reason: retry, or start over, rather than crash on every launch.
     var canReset by remember { mutableStateOf(false) }
+    var confirmReset by remember { mutableStateOf(false) }
 
     suspend fun unlock() {
         error = null
         val cipher =
             try {
                 viewModel.cipherFor(protection)
-            } catch (_: KeyPermanentlyInvalidatedException) {
-                // A new fingerprint/face was enrolled (or the screen lock removed): Keystore destroyed the key by design.
-                keyLost = true
-                return
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                error = "Couldn't prepare the unlock: ${e.message}"
-                canReset = true
+                if (e.isVaultLost()) {
+                    // A new fingerprint/face was enrolled (or the screen lock removed): Keystore destroyed the key by
+                    // design.
+                    keyLost = true
+                } else {
+                    error = "Couldn't prepare the unlock: ${e.message}"
+                    canReset = true
+                }
                 return
             }
         when (val result = BiometricGate.authenticate(activity, "Unlock GIU Portal", "Confirm it's you", cipher)) {
@@ -120,11 +126,12 @@ fun LockScreen(
                 runCatching { viewModel.complete(protection, result.cipher) }
                     .onFailure {
                         if (it is CancellationException) throw it
-                        if (it is GeneralSecurityException) {
+                        if (it.isVaultLost()) {
                             // The key no longer opens the vault (it was recreated after being lost): nothing to retry.
                             keyLost = true
                         } else {
                             error = "Couldn't open the vault: ${it.message}"
+                            canReset = true
                         }
                     }
             }
@@ -134,7 +141,10 @@ fun LockScreen(
             }
 
             is AuthResult.Error -> {
-                error = "Couldn't verify it's you. ${result.message}".trim()
+                // With the screen lock removed, Unlock can never work: say what to set up, or offer to start over.
+                val missing = BiometricGate.availability(activity)
+                error = missing ?: "Couldn't verify it's you. ${result.message}".trim()
+                if (missing != null) canReset = true
             }
         }
     }
@@ -147,6 +157,7 @@ fun LockScreen(
                 .widthIn(max = 420.dp)
                 .fillMaxWidth()
                 .glass(MaterialTheme.shapes.extraLarge, GlassDefaults.card())
+                .verticalScroll(rememberScrollState())
                 .padding(24.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -184,7 +195,7 @@ fun LockScreen(
                     textAlign = TextAlign.Center,
                 )
                 errorBanner()
-                SecondaryButton("Sign in again", modifier = Modifier.fillMaxWidth(), onClick = signInAgain)
+                SecondaryButton("Sign in again", { confirmReset = true }, Modifier.fillMaxWidth())
             } else {
                 errorBanner()
                 PrimaryButton(
@@ -194,8 +205,31 @@ fun LockScreen(
                     modifier = Modifier.fillMaxWidth(),
                 )
                 if (canReset) {
-                    SecondaryButton("Sign in again", modifier = Modifier.fillMaxWidth(), onClick = signInAgain)
+                    SecondaryButton("Sign in again", { confirmReset = true }, Modifier.fillMaxWidth())
                 }
+            }
+            if (confirmReset) {
+                GlassDialog(
+                    onDismissRequest = { confirmReset = false },
+                    title = { Text("Sign in again?") },
+                    text = {
+                        Text(
+                            "This deletes everything the app keeps on this phone first: your sign-in, schedule " +
+                                "edits, settings and downloads. Nothing is deleted from the portal, and this can't be undone.",
+                        )
+                    },
+                    confirmButton = {
+                        TonalButton(
+                            text = "Delete and sign in",
+                            color = GiuTheme.colors.danger,
+                            onClick = {
+                                confirmReset = false
+                                signInAgain()
+                            },
+                        )
+                    },
+                    dismissButton = { SecondaryButton(text = "Cancel", onClick = { confirmReset = false }) },
+                )
             }
         }
     }

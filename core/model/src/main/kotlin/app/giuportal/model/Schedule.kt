@@ -124,6 +124,22 @@ object ScheduleMath {
         date: LocalDate,
     ): List<DisplaySlot> = apply(slots, edits, date).filter { it.day == date.dayOfWeek }
 
+    /**
+     * A date in the week the Schedule screen should show: [today], or once this week has no class left, the next day
+     * that has one (looking two weeks ahead, so every-other-week classes are found).
+     */
+    fun shownDate(
+        slots: List<ScheduleSlot>,
+        edits: List<ScheduleEdit>,
+        today: LocalDate,
+    ): LocalDate {
+        val next =
+            (0L until 2L * DayOfWeek.entries.size)
+                .map { today.plusDays(it) }
+                .firstOrNull { onDate(slots, edits, it).isNotEmpty() }
+        return next?.takeIf { weekStart(it) != weekStart(today) } ?: today
+    }
+
     /** GIU weeks start on Saturday. */
     fun weekStart(date: LocalDate): LocalDate = date.with(TemporalAdjusters.previousOrSame(DayOfWeek.SATURDAY))
 

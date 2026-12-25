@@ -95,7 +95,7 @@ Status: ✅ implemented and tested · 🔧 implemented, not yet verified on a de
 
 | STRIDE | Threat | Control | Status |
 |---|---|---|---|
-| I | Secrets in logs | No logging in release: R8 removes `android.util.Log` and `println`; Timber is debug-only and not shipped; `toString()` of credential classes redacted | ✅ by configuration; 📅 logcat sweep |
+| I | Secrets in logs | No logging in release: R8 removes `android.util.Log` and `println`; Timber only writes in debug builds (a release plants no tree); `toString()` of credential classes redacted | ✅ by configuration; 📅 logcat sweep |
 | I | Crash reports with data | No crash SDK, no analytics, no telemetry | ✅ |
 | I | Leftovers after logout | `WipeManager`: work, hooks, session, vault + all Keystore keys, DB, settings, files, caches; process restart | 🔧 instrumented test |
 

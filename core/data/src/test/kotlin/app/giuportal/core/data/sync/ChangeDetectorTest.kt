@@ -49,6 +49,16 @@ class ChangeDetectorTest {
     }
 
     @Test
+    fun `an item without a score yet is not a new grade`() {
+        val old = grades(GradeItem("Quiz 1", "8", "10"))
+        val pending = grades(GradeItem("Quiz 1", "8", "10"), GradeItem("Quiz 2", "", "10"))
+        assertThat(ChangeDetector.grades(old, pending)).isEmpty()
+        val graded = grades(GradeItem("Quiz 1", "8", "10"), GradeItem("Quiz 2", "9", "10"))
+        assertThat(ChangeDetector.grades(pending, graded))
+            .containsExactly(ChangeEvent.NewGrade("CSEN601 Architecture"))
+    }
+
+    @Test
     fun `new exams, notifications, warnings and CMS content`() {
         val exam = Exam("CSEN601", "Arch", "Final", null, null, null, "", "")
         assertThat(ChangeDetector.exams(emptyList(), listOf(exam))).hasSize(1)

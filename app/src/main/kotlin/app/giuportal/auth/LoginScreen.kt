@@ -58,10 +58,12 @@ import app.giuportal.core.ui.GlassFieldShape
 import app.giuportal.core.ui.PrimaryButton
 import app.giuportal.core.ui.SecondaryButton
 import app.giuportal.core.ui.Tone
+import app.giuportal.core.ui.WhatsNew
 import app.giuportal.core.ui.glass
 import app.giuportal.core.ui.glassTextFieldColors
 import app.giuportal.core.ui.theme.GiuTheme
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -102,30 +104,40 @@ class LoginViewModel
             _ui.value = LoginUi(busy = true)
             viewModelScope.launch {
                 val error =
-                    when (val result = auth.login(identity, password)) {
-                        LoginResult.Success -> {
-                            null
-                        }
-
-                        LoginResult.InvalidCredentials -> {
-                            "Wrong username or password."
-                        }
-
-                        LoginResult.PinMismatch -> {
-                            "The server's certificate didn't match. Someone may be intercepting this network. Nothing was sent."
-                        }
-
-                        is LoginResult.Refused -> {
-                            "Refused for safety: ${result.reason}"
-                        }
-
-                        is LoginResult.NetworkError -> {
-                            "Couldn't reach GIU: ${result.reason}"
-                        }
+                    try {
+                        describe(auth.login(identity, password, WhatsNew.VERSION))
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        // Saving the sign-in failed (Keystore, disk), or GIU sent a page that can't be read.
+                        "Couldn't finish signing in on this phone. Try again."
                     }
                 _ui.value = LoginUi(busy = false, error = error)
             }
         }
+
+        private fun describe(result: LoginResult): String? =
+            when (result) {
+                LoginResult.Success -> {
+                    null
+                }
+
+                LoginResult.InvalidCredentials -> {
+                    "Wrong username or password."
+                }
+
+                LoginResult.PinMismatch -> {
+                    "The server's certificate didn't match. Someone may be intercepting this network. Nothing was sent."
+                }
+
+                is LoginResult.Refused -> {
+                    "Refused for safety: ${result.reason}"
+                }
+
+                is LoginResult.NetworkError -> {
+                    "Couldn't reach GIU. ${result.reason}"
+                }
+            }
     }
 
 @Composable
@@ -199,7 +211,13 @@ fun LoginScreen(viewModel: LoginViewModel = hiltViewModel()) {
                 label = { Text("Password") },
                 textObfuscationMode =
                     if (showPassword) TextObfuscationMode.Visible else TextObfuscationMode.RevealLastTyped,
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                // Passing options replaces the secure field's defaults, so the password type has to be named here.
+                keyboardOptions =
+                    KeyboardOptions(
+                        keyboardType = KeyboardType.Password,
+                        imeAction = ImeAction.Done,
+                        autoCorrectEnabled = false,
+                    ),
                 onKeyboardAction = { submit() },
                 trailingIcon = {
                     IconButton(onClick = { showPassword = !showPassword }) {

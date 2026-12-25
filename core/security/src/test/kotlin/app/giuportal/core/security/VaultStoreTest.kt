@@ -8,6 +8,8 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.File
 import java.security.GeneralSecurityException
+import java.security.InvalidKeyException
+import javax.crypto.IllegalBlockSizeException
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 
@@ -15,15 +17,22 @@ import javax.crypto.SecretKey
 private class FakeKeys : KeyProvider {
     val keys = mutableMapOf<String, SecretKey>()
 
+    /** Aliases whose current key Android has invalidated. */
+    val invalidated = mutableSetOf<String>()
+
     override fun getOrCreate(
         alias: String,
         requireUserAuth: Boolean,
-    ): SecretKey = keys.getOrPut(alias) { KeyGenerator.getInstance("AES").apply { init(256) }.generateKey() }
+    ): SecretKey {
+        if (alias in invalidated) throw KeyPermanentlyInvalidatedException("invalidated")
+        return keys.getOrPut(alias) { KeyGenerator.getInstance("AES").apply { init(256) }.generateKey() }
+    }
 
     override fun get(alias: String): SecretKey? = keys[alias]
 
     override fun delete(alias: String) {
         keys.remove(alias)
+        invalidated.remove(alias)
     }
 }
 
@@ -103,11 +112,52 @@ class VaultStoreTest {
     }
 
     @Test
+    fun `an unused user key that was invalidated is replaced`() {
+        store.storeDevice(secrets())
+        store.userEncryptCipher() // the prompt was cancelled, and then a fingerprint was added
+        keys.invalidated += KeyAliases.VAULT_USER
+        store.storeUser(store.userEncryptCipher(), secrets())
+        assertThat(store.openUser(store.userDecryptCipher()).user).isEqualTo("student")
+
+        // The key the vault is under is never replaced: that would lose the vault.
+        keys.invalidated += KeyAliases.VAULT_USER
+        assertThrows(KeyPermanentlyInvalidatedException::class.java) { store.userEncryptCipher() }
+        assertThat(keys.keys).containsKey(KeyAliases.VAULT_USER)
+    }
+
+    @Test
+    fun `only a missing key or a damaged vault is final`() {
+        store.storeDevice(secrets())
+        val sealed = file.readBytes()
+
+        fun failure() = runCatching { store.openDevice() }.exceptionOrNull()!!
+        file.writeBytes(sealed.copyOf(10))
+        assertThat(failure().isVaultLost()).isTrue()
+        file.writeBytes(sealed.copyOf().also { it[it.size - 1] = (it[it.size - 1] + 1).toByte() })
+        assertThat(failure().isVaultLost()).isTrue()
+        file.writeBytes(sealed)
+        keys.delete(KeyAliases.VAULT_DEVICE)
+        assertThat(failure().isVaultLost()).isTrue()
+
+        assertThat(IllegalBlockSizeException("Keystore operation failed").isVaultLost()).isFalse()
+        assertThat(InvalidKeyException("Keystore busy").isVaultLost()).isFalse()
+    }
+
+    @Test
     fun `delete removes the file and both keys`() {
         store.storeDevice(secrets())
         store.delete()
         assertThat(file.exists()).isFalse()
         assertThat(keys.keys).isEmpty()
+    }
+
+    @Test
+    fun `wiped secrets never replace the stored ones`() {
+        store.storeDevice(secrets())
+        val wiped = secrets().apply { wipe() }
+        assertThrows(IllegalStateException::class.java) { store.storeUser(store.userEncryptCipher(), wiped) }
+        assertThrows(IllegalStateException::class.java) { store.storeDevice(wiped) }
+        assertThat(store.openDevice().ntHash).isEqualTo(ByteArray(16) { it.toByte() })
     }
 
     @Test

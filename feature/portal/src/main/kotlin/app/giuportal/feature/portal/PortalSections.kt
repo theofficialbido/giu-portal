@@ -46,6 +46,7 @@ import app.giuportal.core.ui.PillChip
 import app.giuportal.core.ui.PrimaryButton
 import app.giuportal.core.ui.SecondaryButton
 import app.giuportal.core.ui.SectionCard
+import app.giuportal.core.ui.SecureScreen
 import app.giuportal.core.ui.StatusPill
 import app.giuportal.core.ui.Tone
 import app.giuportal.core.ui.accent
@@ -105,19 +106,17 @@ internal fun ExamsView(
     vm: PortalViewModel,
     chrome: SectionChrome,
 ) {
-    val exams =
-        vm.exams
-            .collectAsStateWithLifecycle()
-            .value
-            ?.value
-            .orEmpty()
+    val cached = vm.exams.collectAsStateWithLifecycle().value
+    val exams = cached?.value.orEmpty()
     val midterms =
         vm.midterms
             .collectAsStateWithLifecycle()
             .value
             ?.value
             .orEmpty()
-    if (exams.isEmpty() && midterms.isEmpty()) return SectionEmpty(chrome)
+    if (exams.isEmpty() && midterms.isEmpty()) return SectionEmpty(chrome, pending = cached == null)
+    // Midterm percentages are grades: no screenshots then. Without them seats can still be screenshotted.
+    if (midterms.isNotEmpty()) SecureScreen()
     val today = LocalDate.now()
     val (past, upcoming) =
         exams
@@ -307,13 +306,9 @@ internal fun GradesView(
     vm: PortalViewModel,
     chrome: SectionChrome,
 ) {
-    val courses =
-        vm.grades
-            .collectAsStateWithLifecycle()
-            .value
-            ?.value
-            .orEmpty()
-    if (courses.isEmpty()) return SectionEmpty(chrome)
+    val cached = vm.grades.collectAsStateWithLifecycle().value
+    val courses = cached?.value.orEmpty()
+    if (courses.isEmpty()) return SectionEmpty(chrome, pending = cached == null)
     SectionList(chrome) {
         itemsIndexed(courses, key = { i, c -> "$i-${c.courseCode}-${c.courseName}" }) { _, c ->
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -365,7 +360,7 @@ internal fun TranscriptView(
             .collectAsStateWithLifecycle()
             .value
             ?.value
-    if (t == null || t.semesters.isEmpty()) return SectionEmpty(chrome)
+    if (t == null || t.semesters.isEmpty()) return SectionEmpty(chrome, pending = t == null)
     SectionList(chrome) {
         if (t.cumulativeGpa.isNotBlank()) {
             item(key = "gpa") { SummaryCard("Cumulative GPA", t.cumulativeGpa) }
@@ -476,7 +471,7 @@ internal fun FinancialsView(
             .collectAsStateWithLifecycle()
             .value
             ?.value
-    if (f == null || (f.items.isEmpty() && f.balance.isBlank())) return SectionEmpty(chrome)
+    if (f == null || (f.items.isEmpty() && f.balance.isBlank())) return SectionEmpty(chrome, pending = f == null)
     val openPaymentPage = rememberPageOpener(vm, PortalSection.FINANCIALS)
     val today = LocalDate.now()
     SectionList(chrome) {
@@ -564,16 +559,12 @@ internal fun EvaluateView(
     vm: PortalViewModel,
     chrome: SectionChrome,
 ) {
-    val targets =
-        vm.evaluations
-            .collectAsStateWithLifecycle()
-            .value
-            ?.value
-            .orEmpty()
+    val cached = vm.evaluations.collectAsStateWithLifecycle().value
+    val targets = cached?.value.orEmpty()
     val openPage = rememberPageOpener(vm, PortalSection.EVALUATE)
     if (targets.isEmpty()) {
         Column(Modifier.fillMaxSize()) {
-            Box(Modifier.weight(1f)) { SectionEmpty(chrome) }
+            Box(Modifier.weight(1f)) { SectionEmpty(chrome, pending = cached == null) }
             SecondaryButton("Open evaluation page", openPage, Modifier.padding(16.dp).fillMaxWidth())
         }
         return

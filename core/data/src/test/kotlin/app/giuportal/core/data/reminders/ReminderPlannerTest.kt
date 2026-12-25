@@ -82,6 +82,13 @@ class ReminderPlannerTest {
     }
 
     @Test
+    fun `two classes in one period each keep their reminder`() {
+        val other = lecture.copy(courseCode = "PHYS101", courseName = "Physics")
+        val reminders = plan(ScheduleData(listOf(lecture, other)))
+        assertThat(reminders.map { it.id }.distinct()).hasSize(reminders.size)
+    }
+
+    @Test
     fun `no class reminders on a day with an exam`() {
         val exam = Exam("MATH301", "Math III", "Final", now.toLocalDate(), LocalTime.of(9, 0), null, "Hall 3", "12")
         val reminders = plan(ScheduleData(listOf(lecture)), exams = listOf(exam))
@@ -97,6 +104,14 @@ class ReminderPlannerTest {
         assertThat(r.at).isEqualTo(at(date.minusDays(1).atTime(18, 0)))
         assertThat(r.title).isEqualTo("Exam tomorrow: Math III")
         assertThat(r.text).isEqualTo("9:00 AM · Hall 3 · seat 12")
+    }
+
+    @Test
+    fun `a late reminder is still due for 20 minutes`() {
+        val minute = 60_000L
+        val now = 100 * minute
+        val reminders = listOf(79, 81, 100, 101).map { PlannedReminder(it * minute, ReminderKind.CLASS, "$it", "", it) }
+        assertThat(reminders.due(now, now).map { it.id }).containsExactly(81, 100).inOrder()
     }
 
     @Test

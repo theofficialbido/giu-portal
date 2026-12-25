@@ -48,6 +48,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -92,6 +93,7 @@ import app.giuportal.core.ui.SessionKind
 import app.giuportal.core.ui.SessionKindTag
 import app.giuportal.core.ui.StatusPill
 import app.giuportal.core.ui.Tone
+import app.giuportal.core.ui.UpdatedLine
 import app.giuportal.core.ui.colors
 import app.giuportal.core.ui.relativeTime
 import app.giuportal.core.ui.rememberFeedback
@@ -188,9 +190,25 @@ fun ScheduleScreen(
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { now = LocalDateTime.now() }
 
     val today = now.toLocalDate()
-    val week = remember(data, today) { data?.let { ScheduleMath.apply(it.slots, it.edits, today) }.orEmpty() }
+    // After this week's last class, both views show the week of the next one (every-other-week classes differ).
+    val shownDate = remember(data, today) { data?.let { ScheduleMath.shownDate(it.slots, it.edits, today) } ?: today }
+    val nextWeek = shownDate != today
+    val week = remember(data, shownDate) { data?.let { ScheduleMath.apply(it.slots, it.edits, shownDate) }.orEmpty() }
     val days = remember(week) { teachingDays(week) }
-    var editing by remember { mutableStateOf<CellTarget?>(null) }
+    // The cell being edited, saved so turning the phone keeps the sheet and what was typed in it.
+    var editingDay by rememberSaveable { mutableStateOf<DayOfWeek?>(null) }
+    var editingSlot by rememberSaveable { mutableStateOf(0) }
+    val editing =
+        editingDay?.let { day ->
+            data?.let { all ->
+                CellTarget(
+                    day,
+                    editingSlot,
+                    all.slots.filter { it.day == day && it.slot == editingSlot },
+                    all.edits.firstOrNull { it.day == day && it.slot == editingSlot },
+                )
+            }
+        }
     var detail by remember { mutableStateOf<List<DisplaySlot>?>(null) }
     var showGuide by remember { mutableStateOf(false) }
     var sharing by remember { mutableStateOf(false) }
@@ -203,7 +221,7 @@ fun ScheduleScreen(
         scope.launch {
             var bitmap: Bitmap? = null
             try {
-                bitmap = withContext(Dispatchers.Default) { ScheduleImage.render(context, week, timings, today) }
+                bitmap = withContext(Dispatchers.Default) { ScheduleImage.render(context, week, timings, shownDate) }
                 val file = vm.writeShareImage(bitmap)
                 val uri = FileProvider.getUriForFile(context, context.packageName + ".files", file)
                 val send =
@@ -235,14 +253,8 @@ fun ScheduleScreen(
         day: DayOfWeek,
         slot: Int,
     ) {
-        val all = data ?: return
-        editing =
-            CellTarget(
-                day,
-                slot,
-                all.slots.filter { it.day == day && it.slot == slot },
-                all.edits.firstOrNull { it.day == day && it.slot == slot },
-            )
+        editingSlot = slot
+        editingDay = day
     }
 
     // With nothing to page through (an empty week) the grid is the only view that can add a class.
@@ -266,6 +278,10 @@ fun ScheduleScreen(
                 )
             },
         )
+        // With nothing cached, the empty state shows the error itself.
+        if (error != null && showErrors && week.isNotEmpty()) {
+            UpdatedLine(updated, error, Modifier.padding(horizontal = 16.dp))
+        }
         RefreshableContent(
             status.running,
             onRefresh = chrome.onRefresh,
@@ -281,14 +297,15 @@ fun ScheduleScreen(
                     slots = week,
                     timings = timings,
                     now = now,
+                    nextWeek = nextWeek,
                     onShow = { detail = it },
                     onEdit = ::editCell,
                     onHelp = { showGuide = true },
                 )
             } else {
                 Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-                    NowCard(week, timings, now, Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
-                    WeekGrid(week, timings, now, onShow = { detail = it }, onEditCell = ::editCell)
+                    NowCard(week, timings, now, nextWeek, Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+                    WeekGrid(week, timings, now, nextWeek, onShow = { detail = it }, onEditCell = ::editCell)
                     HelpLink({ showGuide = true }, Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
                     FloatingBarSpacer()
                 }
@@ -322,7 +339,7 @@ fun ScheduleScreen(
                 vm.save(edit)
                 haptics.confirm()
                 feedback.show("Saved on this phone")
-                editing = null
+                editingDay = null
             },
             onRemove = {
                 val previous = target.edit
@@ -333,9 +350,9 @@ fun ScheduleScreen(
                     actionLabel = previous?.let { "Undo" },
                     onAction = previous?.let { p -> { vm.save(p) } },
                 )
-                editing = null
+                editingDay = null
             },
-            onDismiss = { editing = null },
+            onDismiss = { editingDay = null },
         )
     }
 }
@@ -420,6 +437,7 @@ private fun DayView(
     slots: List<DisplaySlot>,
     timings: SlotTimings,
     now: LocalDateTime,
+    nextWeek: Boolean,
     onShow: (List<DisplaySlot>) -> Unit,
     onEdit: (DayOfWeek, Int) -> Unit,
     onHelp: () -> Unit,
@@ -459,7 +477,7 @@ private fun DayView(
             key = { days.getOrNull(it) ?: it },
         ) { page ->
             val day = days.getOrNull(page) ?: return@HorizontalPager
-            DayPage(day, slots, periods, timings, now, onShow, onEdit, onHelp)
+            DayPage(day, slots, periods, timings, now, nextWeek, onShow, onEdit, onHelp)
         }
     }
 }
@@ -471,6 +489,7 @@ private fun DayPage(
     periods: Int,
     timings: SlotTimings,
     now: LocalDateTime,
+    nextWeek: Boolean,
     onShow: (List<DisplaySlot>) -> Unit,
     onEdit: (DayOfWeek, Int) -> Unit,
     onHelp: () -> Unit,
@@ -495,7 +514,7 @@ private fun DayPage(
             if (sessions.isEmpty()) {
                 FreeCard(period, range) { onEdit(day, period) }
             } else {
-                val running = day == now.dayOfWeek && period == currentPeriod
+                val running = !nextWeek && day == now.dayOfWeek && period == currentPeriod
                 sessions.forEach { session ->
                     SlotCard(
                         period = period,
@@ -710,6 +729,7 @@ private fun findNow(
     slots: List<DisplaySlot>,
     timings: SlotTimings,
     now: LocalDateTime,
+    nextWeek: Boolean,
 ): NowInfo? {
     fun timed(day: DayOfWeek) =
         slots
@@ -717,7 +737,8 @@ private fun findNow(
             .mapNotNull { s -> timings.slots.getOrNull(s.slot - 1)?.let { s to it } }
             .sortedBy { it.second.start }
     val time = now.toLocalTime()
-    val today = timed(now.dayOfWeek)
+    // Next week's classes on today's weekday are a week away, not today's.
+    val today = if (nextWeek) emptyList() else timed(now.dayOfWeek)
     today.firstOrNull { (_, t) -> ScheduleMath.isRunning(t, time) }?.let { (s, t) ->
         return NowInfo(NowState.Running, s, t, now.dayOfWeek)
     }
@@ -736,9 +757,10 @@ private fun NowCard(
     slots: List<DisplaySlot>,
     timings: SlotTimings,
     now: LocalDateTime,
+    nextWeek: Boolean,
     modifier: Modifier = Modifier,
 ) {
-    val info = remember(slots, timings, now) { findNow(slots, timings, now) }
+    val info = remember(slots, timings, now, nextWeek) { findNow(slots, timings, now, nextWeek) }
     BoardPanel(modifier) {
         if (info == null) {
             Text("No classes this week", style = MaterialTheme.typography.titleLarge)
@@ -838,6 +860,7 @@ private fun WeekGrid(
     slots: List<DisplaySlot>,
     timings: SlotTimings,
     now: LocalDateTime,
+    nextWeek: Boolean,
     onShow: (List<DisplaySlot>) -> Unit,
     onEditCell: (DayOfWeek, Int) -> Unit,
 ) {
@@ -874,7 +897,7 @@ private fun WeekGrid(
                     )
                     for (p in 1..periods) {
                         val sessions = byCell[day to p].orEmpty()
-                        val running = today && p == currentPeriod && sessions.isNotEmpty()
+                        val running = !nextWeek && today && p == currentPeriod && sessions.isNotEmpty()
                         SessionCell(
                             day,
                             p,
@@ -938,7 +961,7 @@ private fun PeriodHeader(
             .border(gridLine())
             .padding(vertical = 6.dp)
             .semantics(mergeDescendants = true) {
-                contentDescription = "Period $period" + (time?.let { ", ${it.rangeLong()}" } ?: "")
+                contentDescription = "Slot $period" + (time?.let { ", ${it.rangeLong()}" } ?: "")
             },
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
@@ -986,7 +1009,7 @@ private fun SessionCell(
     val tint: Color = if (today) c.signal.copy(alpha = TODAY_TINT_ALPHA) else Color.Transparent
     val first = sessions.firstOrNull()
     if (first == null) {
-        val free = day.getDisplayName(TextStyle.FULL, Locale.ENGLISH) + ", period $period, free"
+        val free = day.getDisplayName(TextStyle.FULL, Locale.ENGLISH) + ", slot $period, free"
         Box(
             modifier
                 .background(c.glassFill)
@@ -1001,7 +1024,7 @@ private fun SessionCell(
     val (accent, _) = kind.colors()
     val description =
         buildString {
-            append(day.getDisplayName(TextStyle.FULL, Locale.ENGLISH)).append(", period ").append(period)
+            append(day.getDisplayName(TextStyle.FULL, Locale.ENGLISH)).append(", slot ").append(period)
             time?.let { append(", ").append(it.rangeLong()) }
             append(". ").append(first.title).append(", ").append(kind.label)
             if (first.location.isNotBlank()) append(", room ").append(first.location)
@@ -1078,7 +1101,7 @@ private fun SessionSheet(
                     SessionKindTag(sessionKindOf(s.type.name))
                     val time = timings.slots.getOrNull(s.slot - 1)
                     val whenText =
-                        s.day.getDisplayName(TextStyle.FULL, Locale.ENGLISH) + ", period ${s.slot}" +
+                        s.day.getDisplayName(TextStyle.FULL, Locale.ENGLISH) + ", slot ${s.slot}" +
                             (time?.let { ", ${it.range()}" } ?: "")
                     DetailLine("When", whenText)
                     if (s.biweekly) DetailLine("Repeats", "Every other week")

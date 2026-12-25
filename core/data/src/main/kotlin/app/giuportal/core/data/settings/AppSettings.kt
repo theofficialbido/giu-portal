@@ -5,9 +5,11 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.core.Serializer
 import app.giuportal.core.data.update.ReleaseInfo
 import app.giuportal.core.security.AesGcm
+import app.giuportal.core.security.isVaultLost
 import app.giuportal.model.SlotTimings
 import app.giuportal.model.theme.Themes
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
@@ -80,6 +82,16 @@ data class AppSettings(
     val updates: UpdatePrefs = UpdatePrefs(),
 )
 
+/**
+ * What replaces settings that can't be read any more. Whether the app lock was on is lost with them, so with an account
+ * on the phone it comes back on: defaults would open the app to anyone. The user can turn it off again after unlocking.
+ * Not on a phone that can't unlock it ([canAuthenticate]), where the only way in would be to erase everything.
+ */
+internal fun replacementSettings(
+    signedIn: Boolean,
+    canAuthenticate: Boolean,
+) = AppSettings(appLock = signedIn && canAuthenticate)
+
 /** Settings, Updates: checks for new releases on GitHub (see [app.giuportal.core.data.update.UpdateRepository]). */
 @Serializable
 data class UpdatePrefs(
@@ -134,13 +146,29 @@ class EncryptedJsonSerializer<T>(
         val sealed = input.readBytes()
         if (sealed.isEmpty()) return defaultValue
         return try {
-            val plain = AesGcm.decrypt(key(), sealed, aad)
+            val plain = decrypt(sealed)
             json.decodeFromString(serializer, plain.decodeToString()).also { plain.fill(0) }
         } catch (e: GeneralSecurityException) {
             throw CorruptionException("settings could not be decrypted", e)
         } catch (e: SerializationException) {
             throw CorruptionException("settings could not be decoded", e)
         }
+    }
+
+    /**
+     * A failure that can pass (the Keystore is busy or timed out) gets [ATTEMPTS] tries, because reporting it makes
+     * DataStore replace the settings for good.
+     */
+    private suspend fun decrypt(sealed: ByteArray): ByteArray {
+        repeat(ATTEMPTS - 1) {
+            try {
+                return AesGcm.decrypt(key(), sealed, aad)
+            } catch (e: GeneralSecurityException) {
+                if (e.isVaultLost()) throw e
+                delay(RETRY_DELAY_MS)
+            }
+        }
+        return AesGcm.decrypt(key(), sealed, aad)
     }
 
     override suspend fun writeTo(
@@ -150,6 +178,11 @@ class EncryptedJsonSerializer<T>(
         val plain = json.encodeToString(serializer, t).encodeToByteArray()
         output.write(AesGcm.encrypt(key(), plain, aad))
         plain.fill(0)
+    }
+
+    private companion object {
+        const val ATTEMPTS = 3
+        const val RETRY_DELAY_MS = 150L
     }
 }
 

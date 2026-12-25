@@ -42,6 +42,7 @@ import androidx.compose.material.icons.outlined.PlaylistAddCheck
 import androidx.compose.material.icons.outlined.School
 import androidx.compose.material.icons.outlined.SwapVert
 import androidx.compose.material.icons.outlined.Visibility
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -62,6 +63,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -112,19 +114,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import java.io.IOException
 
-/** What's open full-screen on top of the course. */
-private sealed interface Viewer {
-    data class Pdf(
-        val entity: DownloadEntity,
-        val title: String,
-    ) : Viewer
-
-    data class Video(
-        val url: String,
-        val title: String,
-    ) : Viewer
-}
-
 private const val LONG_DESCRIPTION = 200
 private const val BYTES_PER_KB = 1_000L
 private const val BYTES_PER_MB = 1_000_000L
@@ -134,11 +123,13 @@ private val CARD_GAP = 12.dp
 @Composable
 fun CmsScreen(
     modifier: Modifier = Modifier,
+    /** False while the pager has this tab built but off screen, or the menu covers it: Back isn't ours then. */
+    active: Boolean = true,
     viewModel: CmsViewModel = hiltViewModel(),
 ) {
     val selected by viewModel.selected.collectAsStateWithLifecycle()
     val message by viewModel.message.collectAsStateWithLifecycle()
-    var viewer by remember { mutableStateOf<Viewer?>(null) }
+    val viewer by viewModel.viewer.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
     val showErrors = LocalShowErrors.current
     val scope = rememberCoroutineScope()
@@ -159,25 +150,33 @@ fun CmsScreen(
         if (result == SnackbarResult.ActionPerformed) m.retry?.invoke()
     }
 
+    // Each level keeps its scroll position and what was expanded while another covers it.
+    val screens = rememberSaveableStateHolder()
+
     Box(modifier.fillMaxSize()) {
         val v = viewer
         val course = selected
         when {
             v != null -> {
-                BackHandler { viewer = null }
-                ViewerScreen(v, viewModel, onClose = { viewer = null })
+                BackHandler(enabled = active) { viewModel.view(null) }
+                ViewerScreen(v, viewModel, onClose = { viewModel.view(null) })
             }
 
             course != null -> {
-                BackHandler { viewModel.close() }
-                CourseScreen(course, viewModel, scope, onView = { viewer = it })
+                BackHandler(enabled = active) { viewModel.close() }
+                screens.SaveableStateProvider("course-${course.seasonId}-${course.id}") {
+                    CourseScreen(course, viewModel, scope, onView = viewModel::view)
+                }
             }
 
             else -> {
-                CourseList(viewModel)
+                screens.SaveableStateProvider("list") { CourseList(viewModel) }
             }
         }
-        SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(16.dp))
+        SnackbarHost(
+            snackbar,
+            Modifier.align(Alignment.BottomCenter).padding(bottom = LocalFloatingBarPadding.current).padding(16.dp),
+        )
     }
 }
 
@@ -186,6 +185,8 @@ private fun CourseList(vm: CmsViewModel) {
     val home by vm.home.collectAsStateWithLifecycle()
     val semesters by vm.semesters.collectAsStateWithLifecycle()
     val busy by vm.busy.collectAsStateWithLifecycle()
+    val refreshError by vm.refreshError.collectAsStateWithLifecycle()
+    val listChecked by vm.listChecked.collectAsStateWithLifecycle()
     val counts = home?.value?.unseenCounts.orEmpty()
     val active = home?.value?.courses.orEmpty()
     val updated = home?.fetchedAt ?: semesters?.fetchedAt
@@ -208,9 +209,10 @@ private fun CourseList(vm: CmsViewModel) {
 
     Column(Modifier.fillMaxSize()) {
         ScreenHeader("Courses", subtitle = updated?.let { "Updated ${relativeTime(it)}" })
-        RefreshableContent(busy, vm::refreshList, Modifier.fillMaxSize()) {
+        RefreshableContent(busy, vm::refreshList, Modifier.fillMaxSize(), error = refreshError) {
             when {
-                active.isEmpty() && older.isEmpty() && semesters == null && home == null -> {
+                // Only while something can still arrive: a failed first load must end in the Refresh button below.
+                active.isEmpty() && older.isEmpty() && semesters == null && home == null && (!listChecked || busy) -> {
                     LoadingRows()
                 }
 
@@ -385,7 +387,8 @@ private fun ReorderToggle(
     on: Boolean,
     onToggle: () -> Unit,
 ) {
-    TextButton(onClick = onToggle) {
+    val colors = ButtonDefaults.textButtonColors(contentColor = GiuTheme.colors.signalText)
+    TextButton(onClick = onToggle, colors = colors) {
         Icon(if (on) Icons.Outlined.Check else Icons.Outlined.SwapVert, null, Modifier.size(18.dp))
         Spacer(Modifier.width(4.dp))
         Text(if (on) "Done" else "Reorder")
@@ -402,6 +405,7 @@ private fun CourseScreen(
 ) {
     val content by vm.content.collectAsStateWithLifecycle()
     val busy by vm.busy.collectAsStateWithLifecycle()
+    val refreshError by vm.refreshError.collectAsStateWithLifecycle()
     val opened by vm.opened.collectAsStateWithLifecycle()
     val downloads by vm.downloads.collectAsStateWithLifecycle()
     val downloading by vm.downloading.collectAsStateWithLifecycle()
@@ -490,7 +494,7 @@ private fun CourseScreen(
                 )
             }
         }
-        RefreshableContent(busy, vm::refreshCourse, Modifier.fillMaxSize()) {
+        RefreshableContent(busy, vm::refreshCourse, Modifier.fillMaxSize(), error = refreshError) {
             when {
                 c == null && busy -> {
                     LoadingRows()
@@ -519,7 +523,8 @@ private fun CourseScreen(
                 else -> {
                     LazyColumn(
                         Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp),
+                        contentPadding =
+                            PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp + LocalFloatingBarPadding.current),
                     ) {
                         content?.fetchedAt?.let { item { UpdatedCaption(it) } }
                         if (c.description.isNotBlank()) item { AboutRow(c.description) }
@@ -770,7 +775,8 @@ private fun ViewerScreen(
             is Viewer.Pdf -> viewer.title
             is Viewer.Video -> viewer.title
         }
-    Column(Modifier.fillMaxSize()) {
+    // The floating tab bar stays up over this screen: keep the last page and the video controls above it.
+    Column(Modifier.fillMaxSize().padding(bottom = LocalFloatingBarPadding.current)) {
         DetailTopBar(title, onBack = onClose)
         when (viewer) {
             is Viewer.Pdf -> PdfViewer(vm.file(viewer.entity))

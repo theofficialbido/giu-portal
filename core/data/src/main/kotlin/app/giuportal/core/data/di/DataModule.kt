@@ -9,10 +9,12 @@ import app.giuportal.core.data.reminders.Reminders
 import app.giuportal.core.data.session.Session
 import app.giuportal.core.data.settings.AppSettings
 import app.giuportal.core.data.settings.EncryptedJsonSerializer
+import app.giuportal.core.data.settings.replacementSettings
 import app.giuportal.core.data.sync.WidgetRefresher
 import app.giuportal.core.data.update.UpdateClient
 import app.giuportal.core.data.update.UpdateConfig
 import app.giuportal.core.data.wipe.WipeHook
+import app.giuportal.core.security.BiometricGate
 import app.giuportal.core.security.KeyAliases
 import app.giuportal.core.security.KeystoreKeys
 import app.giuportal.core.security.VaultStore
@@ -76,6 +78,7 @@ object DataModule {
     fun settingsStore(
         @ApplicationContext context: Context,
         keys: KeystoreKeys,
+        vault: VaultStore,
     ): DataStore<AppSettings> =
         DataStoreFactory.create(
             serializer =
@@ -85,7 +88,13 @@ object DataModule {
                     key = { keys.getOrCreate(KeyAliases.SETTINGS, requireUserAuth = false) },
                     aad = "giu.settings.v1".encodeToByteArray(),
                 ),
-            corruptionHandler = ReplaceFileCorruptionHandler { AppSettings() },
+            corruptionHandler =
+                ReplaceFileCorruptionHandler {
+                    replacementSettings(
+                        signedIn = vault.exists(),
+                        canAuthenticate = BiometricGate.availability(context) == null,
+                    )
+                },
             produceFile = { File(context.noBackupFilesDir, "settings.enc") },
         )
 }

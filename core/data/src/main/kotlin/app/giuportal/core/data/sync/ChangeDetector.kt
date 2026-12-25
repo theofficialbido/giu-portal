@@ -54,7 +54,12 @@ object ChangeDetector {
             }
         return new.mapNotNull { course ->
             val key = label(course.courseCode, course.courseName)
-            val items = course.items.map { it.name to it.score }.toSet()
+            // An item listed before it's graded ("/ 10") has no score yet: nothing to announce.
+            val items =
+                course.items
+                    .filter { it.score.isNotBlank() }
+                    .map { it.name to it.score }
+                    .toSet()
             if ((items - before[key].orEmpty()).isNotEmpty()) ChangeEvent.NewGrade(key) else null
         }
     }

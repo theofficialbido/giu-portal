@@ -36,6 +36,19 @@ import java.time.Duration
 import java.time.Instant
 import javax.inject.Inject
 
+/** What's open full-screen on top of the course. */
+internal sealed interface Viewer {
+    data class Pdf(
+        val entity: DownloadEntity,
+        val title: String,
+    ) : Viewer
+
+    data class Video(
+        val url: String,
+        val title: String,
+    ) : Viewer
+}
+
 @HiltViewModel
 class CmsViewModel
     @Inject
@@ -68,6 +81,14 @@ class CmsViewModel
         private val _selected = MutableStateFlow<CmsCourse?>(null)
         val selected: StateFlow<CmsCourse?> = _selected.asStateFlow()
 
+        // Held here, not in the screen, so turning the phone doesn't close the file or video being viewed.
+        private val viewerState = MutableStateFlow<Viewer?>(null)
+        internal val viewer: StateFlow<Viewer?> = viewerState.asStateFlow()
+
+        internal fun view(viewer: Viewer?) {
+            viewerState.value = viewer
+        }
+
         @OptIn(ExperimentalCoroutinesApi::class)
         val content: StateFlow<Cached<CmsCourseContent>?> =
             _selected
@@ -78,6 +99,16 @@ class CmsViewModel
         private val busyCount = MutableStateFlow(0)
         val busy: StateFlow<Boolean> =
             busyCount.map { it > 0 }.stateIn(viewModelScope, SharingStarted.Eagerly, false)
+
+        private val _refreshError = MutableStateFlow<String?>(null)
+
+        /** Why the last refresh failed, or null: without it the pull pill says "Updated" over a failure. */
+        val refreshError: StateFlow<String?> = _refreshError.asStateFlow()
+
+        private val _listChecked = MutableStateFlow(false)
+
+        /** True once the cached list has been read and the first fetch (if one was due) has ended. */
+        val listChecked: StateFlow<Boolean> = _listChecked.asStateFlow()
 
         private val _downloading = MutableStateFlow<Set<String>>(emptySet())
         val downloading: StateFlow<Set<String>> = _downloading.asStateFlow()
@@ -91,15 +122,29 @@ class CmsViewModel
                 // The first emission is the cache itself; the list is fetched only when it is missing or over an hour old.
                 val cached = cms.semesters().first()
                 if (cached == null || Duration.between(cached.fetchedAt, Instant.now()) > Duration.ofHours(1)) {
-                    runCatching { cms.syncSemesters() }
+                    busyCount.update { it + 1 }
+                    try {
+                        runCatching { cms.syncSemesters() }
+                    } finally {
+                        busyCount.update { it - 1 }
+                    }
                 }
+                _listChecked.value = true
             }
         }
 
         fun refreshList(): Unit =
             launchBusy(::refreshList) {
-                engine.sync(listOf(SyncTarget.CMS), manual = true, notify = false)
+                // The engine reports failures in its result instead of throwing.
+                val failure =
+                    engine
+                        .sync(listOf(SyncTarget.CMS), manual = true, notify = false)
+                        .errors[SyncTarget.CMS]
                 cms.syncSemesters()
+                if (failure != null) {
+                    _refreshError.value = failure
+                    _message.value = UiMessage("Couldn't update: $failure", retry = ::refreshList)
+                }
             }
 
         fun open(course: CmsCourse) {
@@ -108,6 +153,7 @@ class CmsViewModel
         }
 
         fun close() {
+            viewerState.value = null
             _selected.value = null
         }
 
@@ -135,6 +181,10 @@ class CmsViewModel
         /** Marks every unseen item of the open course as seen (same local flag as opening it). */
         fun markAllSeen(items: List<CmsItem>) {
             viewModelScope.launch { items.forEach { cms.markOpened(it.id) } }
+            _message.value =
+                UiMessage("${items.size} marked as seen", actionLabel = "Undo", isError = false) {
+                    items.forEach(::markUnopened)
+                }
         }
 
         fun download(
@@ -187,11 +237,13 @@ class CmsViewModel
             block: suspend () -> Unit,
         ) {
             viewModelScope.launch {
+                if (busyCount.value == 0) _refreshError.value = null
                 busyCount.update { it + 1 }
                 try {
                     runCatching { block() }.onFailure {
-                        _message.value =
-                            UiMessage("Couldn't refresh. Check your connection and try again.", retry = retry)
+                        val text = "Couldn't refresh. Check your connection and try again."
+                        _refreshError.value = text
+                        _message.value = UiMessage(text, retry = retry)
                     }
                 } finally {
                     busyCount.update { it - 1 }

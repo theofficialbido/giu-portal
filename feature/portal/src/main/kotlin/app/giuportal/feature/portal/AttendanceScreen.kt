@@ -36,10 +36,12 @@ import app.giuportal.core.data.sync.SyncEngine
 import app.giuportal.core.ui.GlassDefaults
 import app.giuportal.core.ui.GlassSurface
 import app.giuportal.core.ui.LocalFloatingBarPadding
+import app.giuportal.core.ui.LocalShowErrors
 import app.giuportal.core.ui.RefreshableContent
 import app.giuportal.core.ui.ScreenHeader
 import app.giuportal.core.ui.StatusPill
 import app.giuportal.core.ui.Tone
+import app.giuportal.core.ui.UpdatedLine
 import app.giuportal.core.ui.accent
 import app.giuportal.core.ui.relativeTime
 import app.giuportal.core.ui.theme.GiuTheme
@@ -84,6 +86,10 @@ fun AttendanceScreen(
 
     Column(modifier.fillMaxSize()) {
         ScreenHeader("Attendance", subtitle = "Updated ${relativeTime(updated)}")
+        // With nothing cached, the empty state shows the error itself.
+        if (error != null && LocalShowErrors.current && courses.isNotEmpty()) {
+            UpdatedLine(updated, error, Modifier.padding(horizontal = 16.dp))
+        }
         RefreshableContent(
             status.running,
             onRefresh = chrome.onRefresh,
@@ -91,7 +97,7 @@ fun AttendanceScreen(
             error = error,
         ) {
             if (courses.isEmpty()) {
-                SectionEmpty(chrome)
+                SectionEmpty(chrome, pending = cached == null)
             } else {
                 LazyColumn(
                     Modifier.fillMaxSize(),
@@ -134,10 +140,18 @@ private fun WarningSummary(
     }
 }
 
-/** The portal's warning text carries its level as a digit ("1st warning", "Warning 2"); no digit counts as level 1. */
-private fun warningTone(level: String): Tone? {
+/**
+ * The parser names the levels in words ("First warning", "Course drop (over 25% absence)"); any other text carries its
+ * level as a digit ("1st warning", "Level 4"), and no digit counts as level 1.
+ */
+internal fun warningTone(level: String): Tone? {
     if (level.isBlank()) return null
-    val n = level.firstOrNull { it.isDigit() }?.digitToInt() ?: 1
+    val n =
+        when {
+            level.startsWith("Course drop", ignoreCase = true) -> LEVEL_DANGER
+            level.startsWith("Second", ignoreCase = true) -> LEVEL_WARNING
+            else -> level.firstOrNull { it.isDigit() }?.digitToInt() ?: 1
+        }
     return when {
         n >= LEVEL_DANGER -> Tone.Danger
         n == LEVEL_WARNING -> Tone.Warning
