@@ -34,6 +34,8 @@ turbine = "1.2.1"
 jazzer = "0.30.0"
 robolectric = "4.17"
 truth = "1.4.5"
+# The version Room's compiler already brings in.
+sqliteJdbc = "3.41.2.2"
 androidxTestCore = "1.7.0"
 androidxTestExt = "1.3.0"
 androidxTestRunner = "1.7.0"
@@ -117,6 +119,7 @@ junit4 = { module = "junit:junit", version.ref = "junit4" }
 turbine = { module = "app.cash.turbine:turbine", version.ref = "turbine" }
 jazzer-junit = { module = "com.code-intelligence:jazzer-junit", version.ref = "jazzer" }
 robolectric = { module = "org.robolectric:robolectric", version.ref = "robolectric" }
+sqlite-jdbc = { module = "org.xerial:sqlite-jdbc", version.ref = "sqliteJdbc" }
 truth = { module = "com.google.truth:truth", version.ref = "truth" }
 androidx-test-core = { module = "androidx.test:core-ktx", version.ref = "androidxTestCore" }
 androidx-test-ext-junit = { module = "androidx.test.ext:junit-ktx", version.ref = "androidxTestExt" }
