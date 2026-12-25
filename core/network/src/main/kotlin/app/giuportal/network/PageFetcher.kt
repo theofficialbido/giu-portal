@@ -15,6 +15,7 @@ import okio.Buffer
 import okio.BufferedSink
 import java.io.IOException
 import java.nio.charset.Charset
+import java.util.concurrent.TimeUnit
 
 sealed interface PageResult {
     data class Page(
@@ -39,6 +40,12 @@ class PageFetcher(
     private val client: OkHttpClient,
     private val maxPageBytes: Long = MAX_PAGE_BYTES,
 ) {
+    /**
+     * [client] with a longer limit for the whole call: its own is sized for pages, and would cut off a lecture recording
+     * on an ordinary connection. A stalled download still ends at the read timeout. Shares the client's sockets.
+     */
+    private val downloads = client.newBuilder().callTimeout(DOWNLOAD_TIMEOUT_MIN, TimeUnit.MINUTES).build()
+
     suspend fun get(url: HttpUrl): PageResult =
         execute(
             Request
@@ -69,7 +76,7 @@ class PageFetcher(
         maxBytes: Long,
         sink: BufferedSink,
     ): String? =
-        call(
+        downloads.executeCancellable(
             Request
                 .Builder()
                 .url(url)
@@ -95,18 +102,13 @@ class PageFetcher(
         }
 
     private suspend fun execute(request: Request): PageResult =
-        call(request) { response ->
+        client.executeCancellable(request) { response ->
             when {
                 response.code == 401 -> PageResult.Unauthorized
                 !response.isSuccessful -> PageResult.HttpError(response.code)
                 else -> PageResult.Page(response.request.url, readBounded(response))
             }
         }
-
-    private suspend fun <T> call(
-        request: Request,
-        block: (Response) -> T,
-    ): T = client.executeCancellable(request, block)
 
     private fun readBounded(response: Response): String = response.readBoundedText(maxPageBytes)
 }
@@ -154,3 +156,4 @@ internal fun Response.readBoundedText(maxBytes: Long): String {
 
 private const val MAX_PAGE_BYTES = 4L * 1024 * 1024
 private const val CHUNK_BYTES = 64L * 1024
+private const val DOWNLOAD_TIMEOUT_MIN = 60L
